@@ -1,0 +1,12 @@
+# Gradle
+.gradle/
+build/
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+
+# Local test server and machine-specific files
+test-server/
+target-server-version.txt

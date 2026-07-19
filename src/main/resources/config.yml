@@ -1,0 +1,56 @@
+activation:
+  sneak-bypasses-reaction: true
+  game-modes:
+    SURVIVAL: true
+    CREATIVE: true
+    ADVENTURE: false
+    SPECTATOR: false
+  worlds:
+    default: true
+    overrides: {}
+      # example_disabled_world: false
+
+reaction:
+  initial-preview-delay-ticks: 1
+  wave-delay-ticks: 3
+  ring-delay-ticks: 1
+  max-rings-per-wave: 8
+  max-depth: 3
+  bore-depth-multiplier: 4
+  max-blocks-per-reaction: 384
+  max-blocks-per-tick-per-reaction: 48
+  max-blocks-per-tick-global: 96
+
+preview:
+  enabled: true
+  viewer-radius: 32.0
+  max-preview-blocks-per-viewer: 128
+  play-sound: true
+
+ui:
+  bossbar-enabled: true
+  actionbar-messages: true
+
+tools:
+  enabled-categories:
+    - PICKAXE
+  allow-tool-to-break: true
+
+safety:
+  protect-containers: true
+  protect-block-entities: true
+  unbounded-material-denylist:
+    - BEDROCK
+    - BARRIER
+    - END_PORTAL
+    - END_PORTAL_FRAME
+    - NETHER_PORTAL
+    - COMMAND_BLOCK
+    - CHAIN_COMMAND_BLOCK
+    - REPEATING_COMMAND_BLOCK
+    - STRUCTURE_BLOCK
+    - JIGSAW
+    - SPAWNER
+
+debug:
+  enabled: false
