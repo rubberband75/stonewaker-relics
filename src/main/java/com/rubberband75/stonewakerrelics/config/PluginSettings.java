@@ -29,6 +29,8 @@ public final class PluginSettings {
     public final int maxBlocksPerReaction;
     public final int maxBlocksPerTickPerReaction;
     public final int maxBlocksPerTickGlobal;
+    public final double shatterBreakChance;
+    public final double shatterChanceDecayPerWave;
 
     public final boolean previewEnabled;
     public final double viewerRadius;
@@ -75,6 +77,8 @@ public final class PluginSettings {
         this.maxBlocksPerReaction = clamp(c.getInt("reaction.max-blocks-per-reaction", 384), 1, 4096);
         this.maxBlocksPerTickPerReaction = clamp(c.getInt("reaction.max-blocks-per-tick-per-reaction", 48), 1, 512);
         this.maxBlocksPerTickGlobal = clamp(c.getInt("reaction.max-blocks-per-tick-global", 96), 1, 1024);
+        this.shatterBreakChance = clamp(c.getDouble("reaction.shatter-break-chance", 0.9), 0.05, 1.0);
+        this.shatterChanceDecayPerWave = clamp(c.getDouble("reaction.shatter-chance-decay-per-wave", 0.75), 0.25, 1.0);
 
         this.previewEnabled = c.getBoolean("preview.enabled", true);
         this.viewerRadius = clamp(c.getDouble("preview.viewer-radius", 32.0), 4.0, 64.0);

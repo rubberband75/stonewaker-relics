@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.random.RandomGenerator;
 
 /**
  * Pure geometry: wave derivation and intra-wave ring ordering. No Bukkit types
@@ -66,6 +67,26 @@ public final class ReactionPlanner {
             }
         }
         return out;
+    }
+
+    /**
+     * Rolls each candidate against {@code chance}, keeping input order. The
+     * caller has already recorded every candidate as visited, so a block that
+     * fails its roll is permanently skipped — it never breaks and never gets a
+     * second roll from another parent.
+     */
+    public static List<BlockPosition> applyBreakChance(Collection<BlockPosition> candidates,
+            double chance, RandomGenerator random) {
+        if (chance >= 1.0) {
+            return new ArrayList<>(candidates);
+        }
+        List<BlockPosition> kept = new ArrayList<>(candidates.size());
+        for (BlockPosition pos : candidates) {
+            if (random.nextDouble() < chance) {
+                kept.add(pos);
+            }
+        }
+        return kept;
     }
 
     /**

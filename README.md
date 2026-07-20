@@ -31,6 +31,9 @@ effective depth, total blocks, and blocks broken per tick.
 - Every secondary block is broken **as if you mined it**: Fortune, Silk Touch, Unbreaking,
   durability, drops, and XP all behave vanilla, and other plugins' protection checks run
   for every block.
+- **Shatter is probabilistic**: each candidate block breaks with a configurable chance
+  (default 90%) that decays each wave (default ×0.75), so blasts leave jagged, organic
+  cavities instead of hollowing out a perfect cube. Skipped blocks are never retried.
 - **Sneak while mining** to bypass the relic and break just one block.
 - Switching your main-hand item mid-reaction does *not* stop the reaction — but your tool
   breaking does. Moving the relic out of your offhand (press **F**) cancels instantly.
@@ -61,8 +64,8 @@ Relics are currently obtained only through `/stonewaker give`; crafting recipes 
 See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights:
 
 - `activation` — sneak bypass, per-game-mode and per-world toggles
-- `reaction` — wave/ring tick delays, max depth, Bore length multiplier, total and
-  per-tick block budgets (per reaction and global)
+- `reaction` — wave/ring tick delays, max depth, Bore length multiplier, Shatter break
+  chance and per-wave decay, total and per-tick block budgets (per reaction and global)
 - `preview` — crack-preview radius, per-viewer packet cap, sound
 - `ui` — boss bar and action-bar feedback
 - `safety` — container/block-entity protection and the material denylist

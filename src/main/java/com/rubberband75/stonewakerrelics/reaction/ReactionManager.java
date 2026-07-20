@@ -3,17 +3,21 @@ package com.rubberband75.stonewakerrelics.reaction;
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
+import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.ui.ReactionBossBar;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -36,6 +40,7 @@ public final class ReactionManager {
 
     private final Map<UUID, ReactionJob> activeJobs = new HashMap<>();
     private final Set<UUID> generatedBreakPlayers = new HashSet<>();
+    private final RandomGenerator random = new Random();
 
     private int budgetTick = -1;
     private int globalBrokenThisTick;
@@ -69,12 +74,14 @@ public final class ReactionManager {
             direction = fallbackDirection;
         }
         int effectiveDepth = Math.min(definition.depth(), s.maxDepth);
-        int totalWaves = definition.pattern() == com.rubberband75.stonewakerrelics.item.RelicPattern.BORE
+        int totalWaves = definition.pattern() == RelicPattern.BORE
                 ? effectiveDepth * s.boreDepthMultiplier
                 : effectiveDepth;
-        int planned = Math.min(
-                definition.theoreticalSecondaryBlocks(effectiveDepth, s.boreDepthMultiplier),
-                s.maxBlocksPerReaction);
+        int planned = definition.pattern() == RelicPattern.SHATTER
+                ? expectedShatterBlocks(effectiveDepth, s)
+                : Math.min(
+                        definition.theoreticalSecondaryBlocks(effectiveDepth, s.boreDepthMultiplier),
+                        s.maxBlocksPerReaction);
 
         ReactionJob job = new ReactionJob(player.getUniqueId(), player.getWorld().getUID(),
                 BlockPosition.of(originBlock), originBlock.getType(), direction, definition,
@@ -147,8 +154,13 @@ public final class ReactionManager {
         Set<BlockPosition> candidates = ReactionPlanner.nextWave(
                 job.definition.pattern(), job.direction, job.frontier, job.visited);
         job.visited.addAll(candidates);
-        List<BlockPosition> eligible = new ArrayList<>(candidates.size());
-        for (BlockPosition pos : candidates) {
+        Collection<BlockPosition> rolled = candidates;
+        if (job.definition.pattern() == RelicPattern.SHATTER) {
+            rolled = ReactionPlanner.applyBreakChance(candidates,
+                    shatterChanceForWave(s, job.wavesCompleted + 1), random);
+        }
+        List<BlockPosition> eligible = new ArrayList<>(rolled.size());
+        for (BlockPosition pos : rolled) {
             if (eligibility.isEligible(world, pos, job.originMaterial, job.definition.attunement())) {
                 eligible.add(pos);
             }
@@ -280,6 +292,22 @@ public final class ReactionManager {
 
     private static float previewProgress(int elapsedTicks, int waveDelayTicks) {
         return Math.min(0.9f, (elapsedTicks + 1.0f) / (waveDelayTicks + 1.0f));
+    }
+
+    private static double shatterChanceForWave(PluginSettings s, int waveNumber) {
+        return s.shatterBreakChance * Math.pow(s.shatterChanceDecayPerWave, waveNumber - 1);
+    }
+
+    /** Expected Shatter total under the configured chances, for boss bar progress. */
+    private static int expectedShatterBlocks(int depth, PluginSettings s) {
+        double total = 0;
+        for (int n = 1; n <= depth; n++) {
+            int outer = 2 * n + 1;
+            int inner = 2 * n - 1;
+            int shellSize = outer * outer * outer - inner * inner * inner;
+            total += shellSize * Math.min(1.0, shatterChanceForWave(s, n));
+        }
+        return Math.max(1, Math.min(s.maxBlocksPerReaction, (int) Math.round(total)));
     }
 
     public void onToolBreak(Player player, ItemStack brokenItem) {

@@ -20,6 +20,11 @@ reaction:
   max-blocks-per-reaction: 384
   max-blocks-per-tick-per-reaction: 48
   max-blocks-per-tick-global: 96
+  # Each eligible Shatter candidate breaks (and propagates) with this chance.
+  # The chance is multiplied by the decay once per wave after the first.
+  # Skipped blocks are never retried. 1.0 / 1.0 restores full-cube behavior.
+  shatter-break-chance: 0.9
+  shatter-chance-decay-per-wave: 0.75
 
 preview:
   enabled: true

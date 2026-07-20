@@ -144,6 +144,48 @@ class ReactionPlannerTest {
     }
 
     @Test
+    void breakChanceOneKeepsEveryCandidate() {
+        Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.SHATTER, DIR_X,
+                List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)));
+        assertEquals(List.copyOf(wave),
+                ReactionPlanner.applyBreakChance(wave, 1.0, new java.util.Random(1)));
+    }
+
+    @Test
+    void breakChanceZeroRemovesEveryCandidate() {
+        Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.SHATTER, DIR_X,
+                List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)));
+        assertTrue(ReactionPlanner.applyBreakChance(wave, 0.0, new java.util.Random(1)).isEmpty());
+    }
+
+    @Test
+    void breakChanceIsSeedDeterministicAndOrderPreserving() {
+        Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.SHATTER, DIR_X,
+                List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)));
+        List<BlockPosition> a = ReactionPlanner.applyBreakChance(wave, 0.66, new java.util.Random(42));
+        List<BlockPosition> b = ReactionPlanner.applyBreakChance(wave, 0.66, new java.util.Random(42));
+        assertEquals(a, b);
+        List<BlockPosition> input = List.copyOf(wave);
+        int lastIndex = -1;
+        for (BlockPosition pos : a) {
+            int index = input.indexOf(pos);
+            assertTrue(index > lastIndex, "kept candidates must preserve input order");
+            lastIndex = index;
+        }
+    }
+
+    @Test
+    void breakChanceApproximatesConfiguredRate() {
+        List<BlockPosition> candidates = new ArrayList<>();
+        for (int i = 0; i < 20000; i++) {
+            candidates.add(new BlockPosition(i, 0, 0));
+        }
+        int kept = ReactionPlanner.applyBreakChance(candidates, 0.66, new java.util.Random(7)).size();
+        double rate = kept / 20000.0;
+        assertTrue(Math.abs(rate - 0.66) < 0.02, "kept rate " + rate + " should be near 0.66");
+    }
+
+    @Test
     void maxRingsMergesTailBucketsWithoutLosingBlocks() {
         Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.FAULT, DIR_X,
                 List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)));
