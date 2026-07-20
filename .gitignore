@@ -9,4 +9,6 @@ build/
 
 # Local test server and machine-specific files
 test-server/
-target-server-version.txt
+
+#private context files
+.context/
