@@ -146,10 +146,10 @@ public final class ReactionManager {
         job.blocksBroken++;
         bossBars.show(job, player);
         bossBars.update(job);
-        startNextWave(job, world);
+        startNextWave(job, player, world);
     }
 
-    private void startNextWave(ReactionJob job, World world) {
+    private void startNextWave(ReactionJob job, Player player, World world) {
         PluginSettings s = settings.get();
         if (job.wavesCompleted >= job.totalWaves) {
             cleanup(job, "depth reached");
@@ -163,9 +163,10 @@ public final class ReactionManager {
         Set<BlockPosition> candidates = ReactionPlanner.regionBoundedWave(job.frontier, job.visited, job.region,
                 ReactionPlanner.adjacencyFor(pattern));
         job.visited.addAll(candidates);
+        ItemStack tool = player.getInventory().getItemInMainHand();
         List<BlockPosition> eligible = new ArrayList<>(candidates.size());
         for (BlockPosition pos : candidates) {
-            if (eligibility.isEligible(world, pos)) {
+            if (eligibility.isEligible(world, pos, tool)) {
                 eligible.add(pos);
             }
         }
@@ -247,20 +248,21 @@ public final class ReactionManager {
                 job.ringQueue = new ArrayDeque<>(job.rings.get(job.ringIndex));
                 job.ringDelayCounter = s.ringDelayTicks;
             } else {
-                completeWave(job, world);
+                completeWave(job, player, world);
             }
         }
     }
 
     /** Returns the number of breakBlock attempts consumed from the budget. */
     private int breakOne(ReactionJob job, Player player, World world, BlockPosition pos) {
-        if (!eligibility.isEligible(world, pos)) {
+        ItemStack mainHand = player.getInventory().getItemInMainHand();
+        if (!eligibility.isEligible(world, pos, mainHand)) {
             preview.clearOne(job, world, pos);
             return 0;
         }
         Block block = pos.toBlock(world);
         Material before = block.getType();
-        boolean hadTool = !player.getInventory().getItemInMainHand().getType().isAir();
+        boolean hadTool = !mainHand.getType().isAir();
         boolean ok;
         generatedBreakPlayers.add(job.playerId);
         try {
@@ -281,7 +283,7 @@ public final class ReactionManager {
         return 1;
     }
 
-    private void completeWave(ReactionJob job, World world) {
+    private void completeWave(ReactionJob job, Player player, World world) {
         for (BlockPosition pos : job.currentWaveAll) {
             preview.clearOne(job, world, pos);
         }
@@ -291,7 +293,7 @@ public final class ReactionManager {
             cleanup(job, "all branches stopped");
             return;
         }
-        startNextWave(job, world);
+        startNextWave(job, player, world);
     }
 
     private static float previewProgress(int elapsedTicks, int waveDelayTicks) {

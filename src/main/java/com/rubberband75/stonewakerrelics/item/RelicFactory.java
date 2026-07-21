@@ -16,8 +16,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class RelicFactory {
 
-    /** Base material for patterns without a more fitting vanilla item. */
-    public static final Material DEFAULT_MATERIAL = Material.AMETHYST_SHARD;
     public static final int MAX_STACK_SIZE = 16;
     private static final int CURRENT_ITEM_VERSION = 2;
 
@@ -34,7 +32,7 @@ public final class RelicFactory {
     public ItemStack createRelic(RelicDefinition definition, int amount) {
         ItemStack item = new ItemStack(materialFor(definition.pattern()), Math.max(1, amount));
         item.editMeta(meta -> {
-            meta.displayName(Component.text(definition.displayName(), NamedTextColor.LIGHT_PURPLE)
+            meta.displayName(Component.text(definition.displayName(), definition.pattern().accentColor())
                     .decoration(TextDecoration.ITALIC, false));
             int maxBlocks = ReactionPlanner.maxBlocks(definition.pattern());
             meta.lore(List.of(
@@ -77,7 +75,9 @@ public final class RelicFactory {
     private static Material materialFor(RelicPattern pattern) {
         return switch (pattern) {
             case TUNNEL -> Material.MINER_POTTERY_SHERD;
-            case ASCEND, DESCEND, EXCAVATE -> DEFAULT_MATERIAL;
+            case ASCEND -> Material.SHELTER_POTTERY_SHERD;
+            case DESCEND -> Material.PRIZE_POTTERY_SHERD;
+            case EXCAVATE -> Material.FLOW_POTTERY_SHERD;
         };
     }
 

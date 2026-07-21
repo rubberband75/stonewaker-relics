@@ -40,7 +40,9 @@ public final class MiningListener implements Listener {
             return;
         }
         PluginSettings s = settings.get();
-        if (s.sneakBypassesReaction && player.isSneaking()) {
+        // mustSneak flips which stance activates a reaction: true requires sneaking,
+        // false (the default) requires not sneaking — sneaking bypasses/cancels it.
+        if (player.isSneaking() != s.mustSneak) {
             return;
         }
         if (!s.isGameModeEnabled(player.getGameMode())) {

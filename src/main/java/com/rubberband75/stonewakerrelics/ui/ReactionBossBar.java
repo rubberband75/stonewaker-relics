@@ -45,6 +45,7 @@ public final class ReactionBossBar {
         job.bossBar = null;
     }
 
+    /** Keep in sync by hand with {@code RelicPattern#accentColor()} — same four colors. */
     private static BossBar.Color colorFor(ReactionJob job) {
         return switch (job.definition.pattern()) {
             case TUNNEL -> BossBar.Color.GREEN;

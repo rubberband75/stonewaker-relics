@@ -1,5 +1,8 @@
 activation:
-  sneak-bypasses-reaction: true
+  # false (default): sneaking bypasses/cancels the relic, must stand normally to trigger it.
+  # true: the opposite — sneaking is required to trigger the relic, standing normally
+  # is a plain single-block break.
+  must-sneak: false
   game-modes:
     SURVIVAL: true
     CREATIVE: true
@@ -36,7 +39,11 @@ tools:
     - SHOVEL
     - AXE
     - HOE
-  allow-tool-to-break: true
+  # A secondary block only breaks if the tool in the player's main hand at that
+  # moment could actually harvest it normally (e.g. a wooden pickaxe can't break
+  # obsidian) — checked live per block, so switching tools mid-reaction changes
+  # what can break from that point on, same as it always could for drops/durability.
+  need-correct-tool: true
 
 safety:
   protect-containers: true

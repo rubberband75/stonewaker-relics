@@ -12,12 +12,18 @@ wave's shell like fire burning across a surface.
 Every relic is a single, fixed pattern — no tiers, no attunement. Any eligible mineable block
 propagates the reaction, regardless of the type of block you mined.
 
-| Pattern | Shape | Max blocks (incl. the one you mined) |
-| --- | --- | --- |
-| **Tunnel** | One companion block above or below the mined block (see Vertical mode), three more forward | 8 |
-| **Ascend** | Two blocks above the mined block, then three more columns climbing forward and up | 12 |
-| **Descend** | The two other cells of the mined block's column, then three more columns descending forward and down | 12 |
-| **Excavate** | One companion block above or below (see Vertical mode), one left, one right, and two forward — a flat, two-tall room | 18 |
+| Pattern | Shape | Max blocks (incl. the one you mined) | Item | Name color |
+| --- | --- | --- | --- | --- |
+| **Tunnel** | One companion block above or below the mined block (see Vertical mode), three more forward | 8 | Miner Pottery Sherd | Green |
+| **Ascend** | Two blocks above the mined block, then three more columns climbing forward and up | 12 | Shelter Pottery Sherd | White |
+| **Descend** | The two other cells of the mined block's column, then three more columns descending forward and down | 12 | Prize Pottery Sherd | Blue |
+| **Excavate** | One companion block above or below (see Vertical mode), one left, one right, and two forward — a flat, two-tall room | 18 | Flow Pottery Sherd | Red |
+
+Each relic's base item is a Pottery Sherd, repurposed purely for its distinct built-in icon — no
+vanilla sherd mechanics apply to a relic (it's identified by a PDC tag, not by material, so a real
+sherd you dig up never gets mistaken for one, and a relic could in principle be fed into a
+Decorated Pot recipe like any reused vanilla material could feed into some unrelated recipe). The
+name color matches its boss-bar color during a reaction.
 
 ## Crafting
 
@@ -72,6 +78,12 @@ without colliding.
 - Every secondary block is broken **as if you mined it**: Fortune, Silk Touch, Unbreaking,
   durability, drops, and XP all behave vanilla, and other plugins' protection checks run
   for every block.
+- **`tools.need-correct-tool`** (default `true`) makes secondary blocks respect vanilla tool-tier
+  rules: a block only breaks if the tool currently in your main hand could actually harvest it
+  normally (a wooden pickaxe can't break obsidian, chain-mining or not). Checked live per block
+  against whatever's in hand *at that moment*, so switching tools mid-reaction changes what can
+  break from that point on, same as it already does for drops and durability. Set to `false` to
+  restore the old behavior, where a relic breaks anything its shape reaches regardless of tool.
 - **Every relic mines horizontally**, never up or down at the point of impact. Each requires a
   raytraced hit face; if that face is the top or bottom of a block (e.g. the crosshair grazes the
   exposed top edge of a block that protrudes from the wall), the mining direction is taken from
@@ -106,7 +118,10 @@ without colliding.
   walkable from where you're standing, regardless of aim. `always-up`/`always-down` skip that
   comparison and always pick one side. This setting has no effect on Ascend or Descend, whose
   staircase direction is a property of the relic itself, not the player.
-- **Sneak while mining** to bypass the relic and break just one block.
+- **Sneaking** gates the relic — which way depends on `activation.must-sneak` in `config.yml`.
+  By default (`false`) sneaking *bypasses* the relic, so sneak-mining always breaks just one
+  block; set it `true` to flip this so sneaking is *required* to trigger the relic instead, and
+  standing normally just breaks one block.
 - Switching your main-hand item mid-reaction does *not* stop the reaction — but your tool
   breaking does. Moving the relic out of your offhand (press **F**) cancels instantly.
 - **Relics are one-time use**: one relic is consumed the moment the reaction ends, whether it
@@ -148,12 +163,14 @@ needs a player inventory. A selector matching several players gives each of them
 
 See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights:
 
-- `activation` — sneak bypass, per-game-mode and per-world toggles
+- `activation` — sneak gate (`must-sneak`), per-game-mode and per-world toggles
 - `reaction` — wave/ring tick delays and total/per-tick block budgets (per reaction and global);
   since every relic's shape is now fixed, `max-blocks-per-reaction` is a safety ceiling, not a
   balance lever
 - `preview` — crack-preview radius, per-viewer packet cap, sound
 - `ui` — boss bar
+- `tools` — which tool categories activate a relic, and whether secondary blocks require the
+  correct tool tier to break (`need-correct-tool`)
 - `safety` — container/block-entity protection and the material denylist
 
 All values are validated and clamped on load; a bad config cannot produce an unbounded

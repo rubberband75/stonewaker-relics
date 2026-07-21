@@ -15,7 +15,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class PluginSettings {
 
-    public final boolean sneakBypassesReaction;
+    /** Which stance activates a reaction: true requires sneaking, false (default) requires not sneaking. */
+    public final boolean mustSneak;
     public final Map<GameMode, Boolean> gameModes;
     public final boolean worldsDefault;
     public final Map<String, Boolean> worldOverrides;
@@ -36,6 +37,7 @@ public final class PluginSettings {
     public final boolean bossbarEnabled;
 
     public final Set<ToolCategory> enabledToolCategories;
+    public final boolean needCorrectTool;
 
     public final boolean protectContainers;
     public final boolean protectBlockEntities;
@@ -46,7 +48,7 @@ public final class PluginSettings {
     private PluginSettings(JavaPlugin plugin) {
         FileConfiguration c = plugin.getConfig();
 
-        this.sneakBypassesReaction = c.getBoolean("activation.sneak-bypasses-reaction", true);
+        this.mustSneak = c.getBoolean("activation.must-sneak", false);
         Map<GameMode, Boolean> modes = new EnumMap<>(GameMode.class);
         for (GameMode mode : GameMode.values()) {
             boolean def = mode == GameMode.SURVIVAL || mode == GameMode.CREATIVE;
@@ -90,6 +92,7 @@ public final class PluginSettings {
             categories.addAll(Set.of(ToolCategory.PICKAXE, ToolCategory.SHOVEL, ToolCategory.AXE, ToolCategory.HOE));
         }
         this.enabledToolCategories = categories;
+        this.needCorrectTool = c.getBoolean("tools.need-correct-tool", true);
 
         this.protectContainers = c.getBoolean("safety.protect-containers", true);
         this.protectBlockEntities = c.getBoolean("safety.protect-block-entities", true);
