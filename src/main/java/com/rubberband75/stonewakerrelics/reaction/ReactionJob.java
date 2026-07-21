@@ -55,6 +55,8 @@ public final class ReactionJob {
     public BukkitTask task;
     public BossBar bossBar;
     public boolean finished;
+    /** Whether this job's relic has already been consumed; see {@code ReactionManager.breakOne}. */
+    public boolean relicConsumed;
 
     public ReactionJob(UUID playerId, UUID worldId, BlockPosition origin, Material originMaterial,
             BlockPosition direction, Set<BlockPosition> region, List<BlockPosition> adjacency,

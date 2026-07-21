@@ -46,8 +46,8 @@ public final class ReactionManager {
      * ItemMeta to stack at all, so per-item "spent" state would immediately
      * split the stack) — instead, "how many relics are spoken for" is simply
      * how many of a player's entries here share that relic's definition; see
-     * {@link #canStart}. Actual consumption happens once per job, in
-     * {@link #cleanup}.
+     * {@link #canStart}. Actual consumption happens once per job, the moment
+     * its first secondary block successfully breaks; see {@link #breakOne}.
      */
     private final Map<UUID, List<ReactionJob>> activeJobs = new HashMap<>();
     private final Set<UUID> generatedBreakPlayers = new HashSet<>();
@@ -75,13 +75,19 @@ public final class ReactionManager {
      * right now: fewer than {@code max-concurrent-reactions} already running,
      * and at least one relic in the offhand stack not already claimed by one
      * of the player's own in-progress reactions (see {@link #activeJobs}).
+     * Only jobs that haven't consumed their relic yet count as "reserved" —
+     * once a job's relic is actually consumed (see {@link #breakOne}), the
+     * offhand stack has already shrunk to reflect that, so counting it again
+     * here would double-charge the same relic.
      */
     public boolean canStart(Player player, RelicDefinition definition) {
         List<ReactionJob> jobs = activeJobs.getOrDefault(player.getUniqueId(), List.of());
         if (jobs.size() >= settings.get().maxConcurrentReactions) {
             return false;
         }
-        long reserved = jobs.stream().filter(job -> job.definition.equals(definition)).count();
+        long reserved = jobs.stream()
+                .filter(job -> job.definition.equals(definition) && !job.relicConsumed)
+                .count();
         int available = player.getInventory().getItemInOffHand().getAmount();
         return reserved < available;
     }
@@ -143,11 +149,6 @@ public final class ReactionManager {
         Player player = Bukkit.getPlayer(job.playerId);
         if (player == null || !player.getWorld().getUID().equals(job.worldId)) {
             cleanup(job, "player left or changed world");
-            return;
-        }
-        Optional<RelicDefinition> offhand = relicFactory.parse(player.getInventory().getItemInOffHand());
-        if (offhand.isEmpty() || !offhand.get().equals(job.definition)) {
-            cleanup(job, "relic left the offhand");
             return;
         }
         World world = player.getWorld();
@@ -280,6 +281,10 @@ public final class ReactionManager {
     /** Returns the number of breakBlock attempts consumed from the budget. */
     private int breakOne(ReactionJob job, Player player, World world, BlockPosition pos) {
         ItemStack mainHand = player.getInventory().getItemInMainHand();
+        if (!eligibility.isToolAllowed(mainHand)) {
+            cancelFor(job.playerId, "tool no longer allowed");
+            return 0;
+        }
         if (!eligibility.isEligible(world, pos, mainHand)) {
             preview.clearOne(job, world, pos);
             return 0;
@@ -300,6 +305,10 @@ public final class ReactionManager {
             job.currentWaveSuccesses.add(pos);
             job.blocksBroken++;
             bossBars.update(job);
+            if (!job.relicConsumed) {
+                job.relicConsumed = true;
+                consumeRelic(job);
+            }
         }
         if (hadTool && player.getInventory().getItemInMainHand().getType().isAir()) {
             cancelFor(job.playerId, "tool broke");
@@ -367,7 +376,6 @@ public final class ReactionManager {
             return;
         }
         job.finished = true;
-        consumeRelic(job);
         if (job.task != null) {
             job.task.cancel();
             job.task = null;
@@ -391,14 +399,18 @@ public final class ReactionManager {
     }
 
     /**
-     * Relics are one-time use: whatever ends the reaction, natural completion
-     * or a cancel, consumes one relic. Checks the offhand first — the common
-     * case — but a reaction can also end because the relic left the offhand
-     * (e.g. the player pressed F to swap hands mid-reaction), and it
-     * shouldn't survive that either, so this falls back to searching the
-     * rest of the inventory (main hand included) for a matching stack. If
-     * it's gone entirely (dropped, given away), there's nothing left to
-     * consume and this is a no-op.
+     * Relics are one-time use, but only once the reaction proves out: this
+     * runs from {@link #breakOne} the moment a job's first secondary block
+     * successfully breaks, not at job end. Mining an origin block whose
+     * chain immediately dead-ends (no eligible neighbors at all) never calls
+     * this, so the relic is never touched — a one-time buffer against
+     * wasting a relic on a spot that can't actually chain. Checks the
+     * offhand first — the common case — but the relic may have already been
+     * moved elsewhere by the time this runs (swapping hands no longer
+     * cancels the reaction), so this falls back to searching the rest of
+     * the inventory (main hand included) for a matching stack. If it's gone
+     * entirely (dropped, given away), there's nothing left to consume and
+     * this is a no-op.
      */
     private void consumeRelic(ReactionJob job) {
         Player player = Bukkit.getPlayer(job.playerId);

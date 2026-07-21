@@ -148,23 +148,23 @@ without colliding.
   standing normally just breaks one block.
 - **Multiple reactions can run at once** — e.g. start a Tunnel on each side of a two-wide
   staircase. They tick and break independently, interlacing tick by tick rather than running one
-  at a time to completion. Each concurrent reaction still needs its own unreserved relic in the
-  stack: with 1 reaction already running, starting a 2nd needs at least 2 relics in the offhand, a
-  3rd needs 3, and so on — nothing is consumed early, relics are still only spent when each
-  individual reaction ends, same as always. `reaction.max-concurrent-reactions` caps how many a
-  single player can have going at once (default 4); set it to `1` to restore the original
-  one-at-a-time behavior.
-- Switching your main-hand item mid-reaction does *not* stop the reaction — but your tool
-  breaking does, and since **all of your active reactions share your one main hand**, a tool
-  breaking (or pressing **F** to swap it out of your offhand) stops every reaction you currently
-  have running at once, not just one — each wherever it individually got to. `/stonewaker cancel`
-  does the same: it cancels all of your active reactions, not a single one.
-- **Relics are one-time use**: one relic is consumed the moment the reaction ends, whether it
-  finished naturally or was cut short (cancelled, tool broke, player disconnected, etc.). It
-  checks the offhand first, but pressing **F** to swap hands mid-reaction doesn't spare it —
-  that also ends the reaction, and the search falls back to the rest of the inventory (main
-  hand included) to consume it there instead. Only if the relic is gone entirely (dropped,
-  given away) before the reaction ends does nothing get consumed.
+  at a time to completion. Each concurrent reaction needs its own relic: starting one reserves a
+  relic from the offhand stack, and that reservation lasts only until its first secondary block
+  breaks — from then on the relic's already consumed and the smaller stack itself is the only
+  bookkeeping left. `reaction.max-concurrent-reactions` caps how many a single player can have
+  going at once (default 4); set it to `1` to restore the original one-at-a-time behavior.
+- **Every active reaction shares your one main hand.** Your tool breaking, or switching to
+  something outside the enabled tool categories (`tools.enabled-categories`), stops every reaction
+  you currently have running at once, not just one — each wherever it individually got to.
+  `/stonewaker cancel` does the same. Swapping your offhand item (e.g. pressing **F**) no longer
+  affects a running reaction either way.
+- **Relics are one-time use, but not spent up front.** A relic is consumed the moment its
+  reaction's *first secondary block* successfully breaks, not when you mine the original block and
+  not when the reaction ends. If the block you mine turns out to have no eligible neighbors at all
+  (chain immediately dead-ends), the relic is never touched — a one-time buffer against wasting one
+  on a spot that can't actually chain. Consumption checks the offhand first, falling back to the
+  rest of the inventory (main hand included) if the relic's been moved by the time it's needed;
+  only if it's gone entirely (dropped, given away) before then does nothing get consumed.
 - A boss bar shows reaction progress; nearby players see the same crack previews.
 - **No attunement means no ore-safety net.** Every relic will happily chain through ores, rare
   blocks, or anything else adjacent to your tunnel — the only backstops are the `safety` denylist
@@ -208,8 +208,8 @@ See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights
   is a safety ceiling independent of pattern size, not a balance lever
 - `preview` — crack-preview radius, per-viewer packet cap, sound
 - `ui` — boss bar
-- `tools` — which tool categories activate a relic, and whether secondary blocks require the
-  correct tool tier to break (`need-correct-tool`)
+- `tools` — which tool categories activate (and keep alive) a relic reaction, and whether
+  secondary blocks require the correct tool tier to break (`need-correct-tool`)
 - `safety` — container/block-entity protection and the material denylist
 
 All values are validated and clamped on load; a bad config cannot produce an unbounded
