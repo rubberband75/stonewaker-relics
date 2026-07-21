@@ -9,14 +9,15 @@ commands:
   stonewaker:
     description: Stonewaker Relics commands
     usage: |
-      /stonewaker give <player> <tunnel|ascend|descend|excavate> [amount]
+      /stonewaker give <player|@selector> <tunnel|ascend|descend|excavate> [amount]
       /stonewaker cancel
+      /stonewaker vertical <auto|always-up|always-down>
       /stonewaker reload
       /stonewaker debug <on|off>
 
 permissions:
   stonewaker.use:
-    description: Allows relic reactions and /stonewaker cancel
+    description: Allows relic reactions, /stonewaker cancel, and /stonewaker vertical
     default: true
   stonewaker.command.give:
     description: Allows /stonewaker give

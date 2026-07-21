@@ -6,6 +6,7 @@ import com.rubberband75.stonewakerrelics.item.RelicFactory;
 import com.rubberband75.stonewakerrelics.item.RelicRecipeRegistry;
 import com.rubberband75.stonewakerrelics.listener.MiningListener;
 import com.rubberband75.stonewakerrelics.listener.PlayerCleanupListener;
+import com.rubberband75.stonewakerrelics.player.PlayerPreferences;
 import com.rubberband75.stonewakerrelics.reaction.BlockEligibilityService;
 import com.rubberband75.stonewakerrelics.reaction.ReactionManager;
 import org.bukkit.command.PluginCommand;
@@ -16,6 +17,7 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
     private volatile PluginSettings settings;
     private RelicFactory relicFactory;
     private BlockEligibilityService eligibility;
+    private PlayerPreferences playerPreferences;
     private ReactionManager reactionManager;
 
     @Override
@@ -24,7 +26,8 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
         this.settings = PluginSettings.load(this);
         this.relicFactory = new RelicFactory(this);
         this.eligibility = new BlockEligibilityService(this::settings);
-        this.reactionManager = new ReactionManager(this, this::settings, eligibility, relicFactory);
+        this.playerPreferences = new PlayerPreferences(this);
+        this.reactionManager = new ReactionManager(this, this::settings, eligibility, relicFactory, playerPreferences);
         new RelicRecipeRegistry(this, relicFactory).registerAll();
 
         getServer().getPluginManager().registerEvents(
@@ -60,6 +63,10 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
 
     public RelicFactory relicFactory() {
         return relicFactory;
+    }
+
+    public PlayerPreferences playerPreferences() {
+        return playerPreferences;
     }
 
     public ReactionManager reactionManager() {

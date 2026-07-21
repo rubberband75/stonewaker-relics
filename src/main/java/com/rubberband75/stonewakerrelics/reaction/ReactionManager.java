@@ -4,6 +4,8 @@ import com.rubberband75.stonewakerrelics.config.PluginSettings;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
+import com.rubberband75.stonewakerrelics.player.PlayerPreferences;
+import com.rubberband75.stonewakerrelics.player.VerticalPreference;
 import com.rubberband75.stonewakerrelics.ui.ReactionBossBar;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -33,6 +35,7 @@ public final class ReactionManager {
     private final Supplier<PluginSettings> settings;
     private final BlockEligibilityService eligibility;
     private final RelicFactory relicFactory;
+    private final PlayerPreferences playerPreferences;
     private final ReactionPreview preview;
     private final ReactionBossBar bossBars;
 
@@ -43,11 +46,12 @@ public final class ReactionManager {
     private int globalBrokenThisTick;
 
     public ReactionManager(JavaPlugin plugin, Supplier<PluginSettings> settings,
-            BlockEligibilityService eligibility, RelicFactory relicFactory) {
+            BlockEligibilityService eligibility, RelicFactory relicFactory, PlayerPreferences playerPreferences) {
         this.plugin = plugin;
         this.settings = settings;
         this.eligibility = eligibility;
         this.relicFactory = relicFactory;
+        this.playerPreferences = playerPreferences;
         this.preview = new ReactionPreview(settings);
         this.bossBars = new ReactionBossBar(settings);
     }
@@ -81,7 +85,10 @@ public final class ReactionManager {
         }
 
         BlockPosition origin = BlockPosition.of(originBlock);
-        Set<BlockPosition> region = ReactionPlanner.regionFor(pattern, origin, direction, hitFace);
+        VerticalPreference preference = playerPreferences.verticalPreference(player);
+        BlockPosition companionOffset = ReactionPlanner.resolveCompanionOffset(
+                preference, originBlock.getY(), player.getLocation().getBlockY());
+        Set<BlockPosition> region = ReactionPlanner.regionFor(pattern, origin, direction, hitFace, companionOffset);
         int totalWaves = region.size();
         int planned = Math.min(region.size(), s.maxBlocksPerReaction);
 

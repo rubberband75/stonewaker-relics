@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
+import com.rubberband75.stonewakerrelics.player.VerticalPreference;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -62,8 +63,10 @@ class ReactionPlannerTest {
      */
     @Test
     void ascendClimbsAboveOriginAndDescendSinksBelowIt() {
-        Set<BlockPosition> ascend = ReactionPlanner.regionFor(RelicPattern.ASCEND, ORIGIN, DIR_X, BlockFace.NORTH);
-        Set<BlockPosition> descend = ReactionPlanner.regionFor(RelicPattern.DESCEND, ORIGIN, DIR_X, BlockFace.NORTH);
+        Set<BlockPosition> ascend = ReactionPlanner.regionFor(
+                RelicPattern.ASCEND, ORIGIN, DIR_X, BlockFace.NORTH, ReactionPlanner.UP);
+        Set<BlockPosition> descend = ReactionPlanner.regionFor(
+                RelicPattern.DESCEND, ORIGIN, DIR_X, BlockFace.NORTH, ReactionPlanner.UP);
 
         int ascendMaxY = ascend.stream().mapToInt(BlockPosition::y).max().orElseThrow();
         int ascendMinY = ascend.stream().mapToInt(BlockPosition::y).min().orElseThrow();
@@ -74,6 +77,33 @@ class ReactionPlannerTest {
         int descendMinY = descend.stream().mapToInt(BlockPosition::y).min().orElseThrow();
         assertTrue(descendMinY < ORIGIN.y(), "Descend must reach below the mined block");
         assertTrue(descendMaxY <= ORIGIN.y() + 1, "Descend must never climb far above the mined block");
+    }
+
+    @Test
+    void autoCompanionOffsetOpensDownwardAtOrAboveEyeLevel() {
+        // Player's feet occupy Y=10 (standing on the block at Y=9).
+        assertEquals(ReactionPlanner.DOWN,
+                ReactionPlanner.resolveCompanionOffset(VerticalPreference.AUTO, 11, 10));
+        assertEquals(ReactionPlanner.DOWN,
+                ReactionPlanner.resolveCompanionOffset(VerticalPreference.AUTO, 12, 10));
+    }
+
+    @Test
+    void autoCompanionOffsetOpensUpwardAtOrBelowFootLevel() {
+        assertEquals(ReactionPlanner.UP,
+                ReactionPlanner.resolveCompanionOffset(VerticalPreference.AUTO, 10, 10));
+        assertEquals(ReactionPlanner.UP,
+                ReactionPlanner.resolveCompanionOffset(VerticalPreference.AUTO, 8, 10));
+    }
+
+    @Test
+    void alwaysUpAndAlwaysDownIgnoreStanceEntirely() {
+        // Mined well above the player's feet, which AUTO would resolve as DOWN.
+        assertEquals(ReactionPlanner.UP,
+                ReactionPlanner.resolveCompanionOffset(VerticalPreference.ALWAYS_UP, 20, 10));
+        // Mined well below the player's feet, which AUTO would resolve as UP.
+        assertEquals(ReactionPlanner.DOWN,
+                ReactionPlanner.resolveCompanionOffset(VerticalPreference.ALWAYS_DOWN, 0, 10));
     }
 
     @Test
@@ -93,7 +123,7 @@ class ReactionPlannerTest {
 
     @Test
     void levelRegionIsATwoTallBoxForwardAndToBothSides() {
-        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1);
+        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1, ReactionPlanner.UP);
         assertEquals(Set.of(
                 new BlockPosition(0, 0, -1), new BlockPosition(0, 1, -1),
                 new BlockPosition(0, 0, 0), new BlockPosition(0, 1, 0),
@@ -105,8 +135,21 @@ class ReactionPlannerTest {
     }
 
     @Test
+    void levelRegionOpensDownwardWhenGivenADownwardCompanionOffset() {
+        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1, ReactionPlanner.DOWN);
+        assertEquals(Set.of(
+                new BlockPosition(0, 0, -1), new BlockPosition(0, -1, -1),
+                new BlockPosition(0, 0, 0), new BlockPosition(0, -1, 0),
+                new BlockPosition(0, 0, 1), new BlockPosition(0, -1, 1),
+                new BlockPosition(1, 0, -1), new BlockPosition(1, -1, -1),
+                new BlockPosition(1, 0, 0), new BlockPosition(1, -1, 0),
+                new BlockPosition(1, 0, 1), new BlockPosition(1, -1, 1)),
+                region);
+    }
+
+    @Test
     void levelRegionWaveStaysWithinTheBoxAndReachesForwardAndBothSides() {
-        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1);
+        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1, ReactionPlanner.UP);
         Set<BlockPosition> wave = ReactionPlanner.regionBoundedWave(List.of(ORIGIN),
                 new HashSet<>(Set.of(ORIGIN)), region, ReactionPlanner.FACE_OFFSETS);
         assertEquals(Set.of(new BlockPosition(1, 0, 0), new BlockPosition(0, 1, 0),
@@ -308,7 +351,7 @@ class ReactionPlannerTest {
 
     @Test
     void ringsPartitionTheWaveExactly() {
-        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 2, 1);
+        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 2, 1, ReactionPlanner.UP);
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
                 ReactionPlanner.FACE_OFFSETS);

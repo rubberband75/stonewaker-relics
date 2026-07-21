@@ -1,6 +1,7 @@
 package com.rubberband75.stonewakerrelics.reaction;
 
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
+import com.rubberband75.stonewakerrelics.player.VerticalPreference;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -66,19 +67,41 @@ public final class ReactionPlanner {
      * wave's candidates are filtered to this set, so nothing outside the
      * shape can ever be proposed. {@code hitFace} is only consulted for
      * {@link RelicPattern#DESCEND}, to decide which row of its origin column
-     * the mined block occupies; pass any horizontal face when computing a
-     * pattern's shape without a real mining event (see {@link #maxBlocks}).
+     * the mined block occupies. {@code companionOffset} (see
+     * {@link #resolveCompanionOffset}) is only consulted for
+     * {@link RelicPattern#TUNNEL} and {@link RelicPattern#EXCAVATE}, to
+     * decide which way their second vertical layer opens. Pass any
+     * horizontal face and either offset when computing a pattern's shape
+     * without a real mining event (see {@link #maxBlocks}) — neither affects
+     * the resulting block count, only which cells are chosen.
      */
     public static Set<BlockPosition> regionFor(RelicPattern pattern, BlockPosition origin,
-            BlockPosition direction, BlockFace hitFace) {
+            BlockPosition direction, BlockFace hitFace, BlockPosition companionOffset) {
         return switch (pattern) {
-            case TUNNEL -> tunnelRegion(origin, direction, UP, TUNNEL_FORWARD_STEPS);
+            case TUNNEL -> tunnelRegion(origin, direction, companionOffset, TUNNEL_FORWARD_STEPS);
             case ASCEND -> stairsRegion(origin, direction, UP, STAIRCASE_FORWARD_STEPS);
             case DESCEND -> {
                 int role = stairsRoleForHitFace(hitFace);
                 yield stairsRegion(origin.offset(0, -role, 0), direction, DOWN, STAIRCASE_FORWARD_STEPS);
             }
-            case EXCAVATE -> levelRegion(origin, direction, EXCAVATE_FORWARD, EXCAVATE_SIDE);
+            case EXCAVATE -> levelRegion(origin, direction, EXCAVATE_FORWARD, EXCAVATE_SIDE, companionOffset);
+        };
+    }
+
+    /**
+     * Resolves a player's {@link VerticalPreference} into a concrete
+     * companion direction for Tunnel/Excavate. {@code ALWAYS_UP}/
+     * {@code ALWAYS_DOWN} are unconditional. {@code AUTO} compares the mined
+     * block's Y to the Y of the block the player's own feet occupy: mining
+     * at or above eye level opens downward, toward the player's own body;
+     * mining at or below foot level opens upward — so the result is always
+     * walkable from where the player is standing, regardless of aim.
+     */
+    public static BlockPosition resolveCompanionOffset(VerticalPreference preference, int minedY, int playerFeetY) {
+        return switch (preference) {
+            case ALWAYS_UP -> UP;
+            case ALWAYS_DOWN -> DOWN;
+            case AUTO -> minedY > playerFeetY ? DOWN : UP;
         };
     }
 
@@ -96,7 +119,7 @@ public final class ReactionPlanner {
      * relic lore, where there is no real origin/direction/hit face yet.
      */
     public static int maxBlocks(RelicPattern pattern) {
-        return regionFor(pattern, CANONICAL_ORIGIN, CANONICAL_DIRECTION, BlockFace.NORTH).size();
+        return regionFor(pattern, CANONICAL_ORIGIN, CANONICAL_DIRECTION, BlockFace.NORTH, UP).size();
     }
 
     /**
@@ -118,19 +141,21 @@ public final class ReactionPlanner {
      * Excavate's legal footprint: a two-tall, {@code (2*side+1)}-wide,
      * {@code (forward+1)}-long room — {@code forward} columns ahead of
      * {@code origin} in {@code direction}, plus {@code side} columns to each
-     * side along the perpendicular horizontal axis. A plain axis-aligned box,
-     * so unlike Tunnel/Ascend/Descend it's fully connected by face adjacency
-     * alone — every cell is reachable from every other cell within the box.
+     * side along the perpendicular horizontal axis, with the second layer of
+     * each column in {@code companionOffset} (see
+     * {@link #resolveCompanionOffset}). A plain axis-aligned box, so unlike
+     * Tunnel/Ascend/Descend it's fully connected by face adjacency alone —
+     * every cell is reachable from every other cell within the box.
      */
     public static Set<BlockPosition> levelRegion(BlockPosition origin, BlockPosition direction,
-            int forward, int side) {
+            int forward, int side, BlockPosition companionOffset) {
         BlockPosition perp = new BlockPosition(-direction.z(), 0, direction.x());
         LinkedHashSet<BlockPosition> region = new LinkedHashSet<>();
         for (int f = 0; f <= forward; f++) {
             for (int p = -side; p <= side; p++) {
                 BlockPosition column = origin.offset(direction.scale(f)).offset(perp.scale(p));
                 region.add(column);
-                region.add(column.offset(UP));
+                region.add(column.offset(companionOffset));
             }
         }
         return region;

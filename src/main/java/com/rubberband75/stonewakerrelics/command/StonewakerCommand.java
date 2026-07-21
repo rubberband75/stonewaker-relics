@@ -3,6 +3,8 @@ package com.rubberband75.stonewakerrelics.command;
 import com.rubberband75.stonewakerrelics.StonewakerRelicsPlugin;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
+import com.rubberband75.stonewakerrelics.player.PlayerPreferences;
+import com.rubberband75.stonewakerrelics.player.VerticalPreference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -14,6 +16,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -36,6 +39,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             case "cancel" -> handleCancel(sender);
             case "reload" -> handleReload(sender);
             case "debug" -> handleDebug(sender, args);
+            case "vertical" -> handleVertical(sender, args);
             default -> sendHelp(sender);
         }
         return true;
@@ -48,13 +52,8 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length < 3) {
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker give <player> <tunnel|ascend|descend|excavate> [amount]",
+                    "Usage: /stonewaker give <player|@selector> <tunnel|ascend|descend|excavate> [amount]",
                     NamedTextColor.RED));
-            return;
-        }
-        Player target = Bukkit.getPlayerExact(args[1]);
-        if (target == null) {
-            sender.sendMessage(Component.text("Player not found: " + args[1], NamedTextColor.RED));
             return;
         }
         RelicPattern pattern = parseEnum(RelicPattern.class, args[2]);
@@ -65,15 +64,63 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         int amount = args.length >= 4 ? parseInt(args[3], 1) : 1;
         amount = Math.max(1, Math.min(16, amount));
 
+        List<Player> targets = resolveGiveTargets(sender, args[1]);
+        if (targets == null) {
+            sender.sendMessage(Component.text("Invalid selector: " + args[1], NamedTextColor.RED));
+            return;
+        }
+        if (targets.isEmpty()) {
+            sender.sendMessage(Component.text(
+                    "No matching players found for " + args[1] + ".", NamedTextColor.RED));
+            return;
+        }
+
         RelicDefinition definition = new RelicDefinition(pattern);
-        ItemStack item = plugin.relicFactory().createRelic(definition, amount);
-        Map<Integer, ItemStack> leftover = target.getInventory().addItem(item);
-        for (ItemStack rest : leftover.values()) {
-            target.getWorld().dropItemNaturally(target.getLocation(), rest);
+        for (Player target : targets) {
+            ItemStack item = plugin.relicFactory().createRelic(definition, amount);
+            Map<Integer, ItemStack> leftover = target.getInventory().addItem(item);
+            for (ItemStack rest : leftover.values()) {
+                target.getWorld().dropItemNaturally(target.getLocation(), rest);
+            }
         }
         sender.sendMessage(Component.text(
-                "Gave " + amount + "x " + definition.displayName() + " to " + target.getName() + ".",
+                "Gave " + amount + "x " + definition.displayName() + " to " + describeTargets(targets) + ".",
                 NamedTextColor.GREEN));
+    }
+
+    /**
+     * Resolves a give target: a literal player name/UUID, or a vanilla
+     * target selector ({@code @p}, {@code @a}, {@code @r}, {@code @s}, or
+     * anything else the server's selector grammar accepts) narrowed to
+     * players, since giving a relic requires a player inventory. Returns
+     * {@code null} for a syntactically invalid selector, and an empty list
+     * for valid input that currently matches no online player.
+     */
+    private static List<Player> resolveGiveTargets(CommandSender sender, String token) {
+        List<Entity> selected;
+        try {
+            selected = Bukkit.selectEntities(sender, token);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+        List<Player> players = new ArrayList<>(selected.size());
+        for (Entity entity : selected) {
+            if (entity instanceof Player player) {
+                players.add(player);
+            }
+        }
+        return players;
+    }
+
+    private static String describeTargets(List<Player> targets) {
+        if (targets.size() == 1) {
+            return targets.get(0).getName();
+        }
+        List<String> names = new ArrayList<>(targets.size());
+        for (Player target : targets) {
+            names.add(target.getName());
+        }
+        return targets.size() + " players (" + String.join(", ", names) + ")";
     }
 
     private void handleCancel(CommandSender sender) {
@@ -90,6 +137,44 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(cancelled
                 ? Component.text("Reaction cancelled.", NamedTextColor.YELLOW)
                 : Component.text("No active reaction.", NamedTextColor.GRAY));
+    }
+
+    private void handleVertical(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Component.text("Players only.", NamedTextColor.RED));
+            return;
+        }
+        if (!player.hasPermission("stonewaker.use")) {
+            player.sendMessage(Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+        PlayerPreferences preferences = plugin.playerPreferences();
+        if (args.length < 2) {
+            VerticalPreference current = preferences.verticalPreference(player);
+            player.sendMessage(Component.text(
+                    "Tunnel/Excavate vertical mode: " + current.argument()
+                            + ". Usage: /stonewaker vertical <auto|always-up|always-down>",
+                    NamedTextColor.GRAY));
+            return;
+        }
+        VerticalPreference chosen = VerticalPreference.fromArgument(args[1]);
+        if (chosen == null) {
+            player.sendMessage(Component.text(
+                    "Usage: /stonewaker vertical <auto|always-up|always-down>", NamedTextColor.RED));
+            return;
+        }
+        preferences.setVerticalPreference(player, chosen);
+        player.sendMessage(Component.text(
+                "Tunnel/Excavate will now open " + describeVerticalPreference(chosen) + ".",
+                NamedTextColor.GREEN));
+    }
+
+    private static String describeVerticalPreference(VerticalPreference preference) {
+        return switch (preference) {
+            case AUTO -> "toward you automatically, based on your stance";
+            case ALWAYS_UP -> "upward, always";
+            case ALWAYS_DOWN -> "downward, always";
+        };
     }
 
     private void handleReload(CommandSender sender) {
@@ -121,9 +206,12 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         String version = plugin.getPluginMeta().getVersion();
         sender.sendMessage(Component.text("Stonewaker Relics v" + version, NamedTextColor.LIGHT_PURPLE));
         sender.sendMessage(Component.text(
-                "/stonewaker give <player> <tunnel|ascend|descend|excavate> [amount]",
+                "/stonewaker give <player|@selector> <tunnel|ascend|descend|excavate> [amount]",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/stonewaker cancel — cancel your active reaction",
+                NamedTextColor.GRAY));
+        sender.sendMessage(Component.text(
+                "/stonewaker vertical <auto|always-up|always-down> — which way Tunnel/Excavate open",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/stonewaker reload | debug <on|off>", NamedTextColor.GRAY));
     }
@@ -131,11 +219,11 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return filter(List.of("give", "cancel", "reload", "debug", "help"), args[0]);
+            return filter(List.of("give", "cancel", "reload", "debug", "vertical", "help"), args[0]);
         }
         if (args[0].equalsIgnoreCase("give")) {
             return switch (args.length) {
-                case 2 -> null; // player names
+                case 2 -> filter(giveTargetSuggestions(), args[1]);
                 case 3 -> filter(List.of("tunnel", "ascend", "descend", "excavate"), args[2]);
                 case 4 -> filter(List.of("1", "16"), args[3]);
                 default -> List.of();
@@ -144,14 +232,26 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         if (args[0].equalsIgnoreCase("debug") && args.length == 2) {
             return filter(List.of("on", "off"), args[1]);
         }
+        if (args[0].equalsIgnoreCase("vertical") && args.length == 2) {
+            return filter(List.of("auto", "always-up", "always-down"), args[1]);
+        }
         return List.of();
+    }
+
+    /** {@code @p}/{@code @a}/{@code @r}/{@code @s} plus every online player's name. */
+    private static List<String> giveTargetSuggestions() {
+        List<String> suggestions = new ArrayList<>(List.of("@p", "@a", "@r", "@s"));
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            suggestions.add(player.getName());
+        }
+        return suggestions;
     }
 
     private static List<String> filter(List<String> options, String prefix) {
         String lower = prefix.toLowerCase(Locale.ROOT);
         List<String> out = new ArrayList<>();
         for (String option : options) {
-            if (option.startsWith(lower)) {
+            if (option.toLowerCase(Locale.ROOT).startsWith(lower)) {
                 out.add(option);
             }
         }

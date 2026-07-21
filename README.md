@@ -14,10 +14,10 @@ propagates the reaction, regardless of the type of block you mined.
 
 | Pattern | Shape | Max blocks (incl. the one you mined) |
 | --- | --- | --- |
-| **Tunnel** | One block above the mined block, three more forward | 8 |
+| **Tunnel** | One companion block above or below the mined block (see Vertical mode), three more forward | 8 |
 | **Ascend** | Two blocks above the mined block, then three more columns climbing forward and up | 12 |
 | **Descend** | The two other cells of the mined block's column, then three more columns descending forward and down | 12 |
-| **Excavate** | One block up, one left, one right, and two forward — a flat, two-tall room | 18 |
+| **Excavate** | One companion block above or below (see Vertical mode), one left, one right, and two forward — a flat, two-tall room | 18 |
 
 ## Crafting
 
@@ -44,9 +44,9 @@ A R R
 **Descend**
 
 ```
-A . .
-R A .
-R R A
+A R R
+. A R
+. . A
 ```
 
 **Excavate**
@@ -59,6 +59,13 @@ R R R
 
 Relics are consumed on use — one relic per reaction, whether it finished naturally or was cut
 short. `/stonewaker give` remains available for admins/testing (see below).
+
+Descend's grid is a *vertical* flip of Ascend's, not the horizontal mirror you'd expect from the
+two staircase directions — vanilla Minecraft auto-matches a shaped recipe against its horizontal
+mirror too (the reason Shears' diagonal works from either corner), so an exact horizontal mirror
+of Ascend would craft as the same recipe and only one of the two would ever be obtainable. The
+vertical flip keeps the same diagonal "staircase" look and the same 3 Amethyst + 3 Redstone cost
+without colliding.
 
 ## Behavior notes
 
@@ -89,8 +96,16 @@ short. `/stonewaker give` remains available for admins/testing (see below).
 - **Ascend** always treats the mined block as the floor of its column, regardless of which face
   was hit — ascending is "build a ramp up from where I'm mining," so the mined block is always the
   floor of that ramp, opening two blocks upward from there.
-- **Excavate** breaks the block above the mined one first, then carves a flat, two-tall room one
-  block to each side and two blocks forward of that column.
+- **Excavate** breaks its companion block first (see Vertical mode below), then carves a flat,
+  two-tall room one block to each side and two blocks forward of that column.
+- **Vertical mode** controls which way Tunnel and Excavate's companion layer opens — the block
+  above/below the one you mined. `/stonewaker vertical <auto|always-up|always-down>` sets your own
+  preference; it's per-player and persists across sessions. `auto` (the default) compares the
+  mined block's height to your own: mining at or above eye level opens the companion layer
+  downward, toward you; mining at or below foot level opens it upward — so the result is always
+  walkable from where you're standing, regardless of aim. `always-up`/`always-down` skip that
+  comparison and always pick one side. This setting has no effect on Ascend or Descend, whose
+  staircase direction is a property of the relic itself, not the player.
 - **Sneak while mining** to bypass the relic and break just one block.
 - Switching your main-hand item mid-reaction does *not* stop the reaction — but your tool
   breaking does. Moving the relic out of your offhand (press **F**) cancels instantly.
@@ -110,15 +125,21 @@ short. `/stonewaker give` remains available for admins/testing (see below).
 ## Commands and permissions
 
 ```
-/stonewaker give <player> <tunnel|ascend|descend|excavate> [amount]
+/stonewaker give <player|@selector> <tunnel|ascend|descend|excavate> [amount]
 /stonewaker cancel
+/stonewaker vertical <auto|always-up|always-down>
 /stonewaker reload
 /stonewaker debug <on|off>
 ```
 
+`give`'s target accepts a literal player name/UUID or a vanilla target selector — `@p` (nearest),
+`@a` (everyone online), `@r` (random online player), `@s` (command executor), or any other
+selector the server accepts (e.g. `@a[distance=..10]`), narrowed to players since giving a relic
+needs a player inventory. A selector matching several players gives each of them their own stack.
+
 | Permission | Default | Grants |
 | --- | --- | --- |
-| `stonewaker.use` | everyone | Relic reactions, `/stonewaker cancel` |
+| `stonewaker.use` | everyone | Relic reactions, `/stonewaker cancel`, `/stonewaker vertical` |
 | `stonewaker.command.give` | op | `/stonewaker give` |
 | `stonewaker.command.reload` | op | `/stonewaker reload` |
 | `stonewaker.command.debug` | op | `/stonewaker debug` |
