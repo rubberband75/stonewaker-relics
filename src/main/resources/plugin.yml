@@ -9,7 +9,7 @@ commands:
   stonewaker:
     description: Stonewaker Relics commands
     usage: |
-      /stonewaker give <player> <bore|fault|shatter> <attuned|unbounded> <depth> [amount]
+      /stonewaker give <player> <tunnel|ascend|descend|excavate> [amount]
       /stonewaker cancel
       /stonewaker reload
       /stonewaker debug <on|off>

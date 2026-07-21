@@ -7,20 +7,15 @@ import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.ui.ReactionBossBar;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.random.RandomGenerator;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -43,7 +38,6 @@ public final class ReactionManager {
 
     private final Map<UUID, ReactionJob> activeJobs = new HashMap<>();
     private final Set<UUID> generatedBreakPlayers = new HashSet<>();
-    private final RandomGenerator random = new Random();
 
     private int budgetTick = -1;
     private int globalBrokenThisTick;
@@ -66,88 +60,34 @@ public final class ReactionManager {
         return activeJobs.containsKey(playerId);
     }
 
-    public void start(Player player, RelicDefinition definition, Block originBlock,
-            BlockFace hitFace, BlockPosition fallbackDirection) {
+    /**
+     * {@code hitFace} must be non-null: every remaining pattern mines
+     * horizontally and needs a real raytraced face, both for direction and
+     * (for Descend) which row of its origin column the mined block occupies.
+     */
+    public void start(Player player, RelicDefinition definition, Block originBlock, BlockFace hitFace) {
         PluginSettings s = settings.get();
         RelicPattern pattern = definition.pattern();
-        BlockPosition direction;
-        if (hitFace != null) {
-            BlockFace mining = hitFace.getOppositeFace();
-            direction = new BlockPosition(mining.getModX(), mining.getModY(), mining.getModZ());
-        } else {
-            direction = fallbackDirection;
-        }
-        boolean horizontalOnly = pattern == RelicPattern.TUNNEL || pattern == RelicPattern.STAIRS
-                || pattern == RelicPattern.STAIRS_UP || pattern == RelicPattern.LEVEL;
-        if (horizontalOnly && direction.y() != 0) {
+
+        BlockFace mining = hitFace.getOppositeFace();
+        BlockPosition direction = new BlockPosition(mining.getModX(), mining.getModY(), mining.getModZ());
+        if (direction.y() != 0) {
             // The hit face was the top or bottom of the block (e.g. the crosshair
             // grazed the exposed top edge of a block sticking out of the wall) —
-            // that face carries no horizontal intent, and these patterns never
-            // mine vertically, so fall back to the player's look yaw instead.
+            // that face carries no horizontal intent, and every remaining pattern
+            // mines horizontally, so fall back to the player's look yaw instead.
             Vector look = player.getLocation().getDirection();
             direction = ReactionPlanner.horizontalDirectionFromLook(look.getX(), look.getZ());
         }
-        int effectiveDepth = Math.min(definition.depth(), s.maxDepth);
-        int lineDepth = effectiveDepth * s.boreDepthMultiplier;
 
         BlockPosition origin = BlockPosition.of(originBlock);
-        Set<BlockPosition> region = null;
-        int totalWaves;
-        // Region-bounded patterns (Tunnel/Stairs/Level) cap waves at the region's
-        // own cell count. That's not just generous, it's necessary: the region is
-        // real terrain, not guaranteed solid, so eligibility gaps can force the
-        // flood-fill through a winding path far longer than the region's
-        // straight-line span (e.g. a sparse, corridor-shaped Level area). A
-        // spanning walk of N cells never needs more than N-1 hops, so N waves is
-        // always enough — and never wasted, since the reaction still ends the
-        // moment nothing new is reachable (see startNextWave's "frontier
-        // exhausted" cleanup), not when the cap is hit.
-        if (pattern == RelicPattern.TUNNEL) {
-            BlockPosition companionOffset = ReactionPlanner.tunnelCompanionOffset(
-                    originBlock.getY(), player.getLocation().getBlockY());
-            region = ReactionPlanner.tunnelRegion(origin, direction, companionOffset, lineDepth);
-            totalWaves = region.size();
-        } else if (pattern == RelicPattern.STAIRS || pattern == RelicPattern.STAIRS_UP) {
-            // Stairs: role depends only on which face was hit, not player
-            // position — a side hit makes the mined block column 0's middle,
-            // top/bottom hits make it the bottom/top. Always resolves, so
-            // Stairs always starts a reaction.
-            // Stairs Up: always starts at the bottom of column 0 regardless of
-            // hit face — ascending is "build a ramp up from where I'm mining,"
-            // so the mined block is always the floor of that ramp.
-            int role = pattern == RelicPattern.STAIRS_UP ? 0 : ReactionPlanner.stairsRoleForHitFace(hitFace);
-            BlockPosition columnBase = origin.offset(0, -role, 0);
-            BlockPosition verticalStep = pattern == RelicPattern.STAIRS_UP
-                    ? ReactionPlanner.UP
-                    : ReactionPlanner.DOWN;
-            region = ReactionPlanner.stairsRegion(columnBase, direction, verticalStep, lineDepth);
-            totalWaves = region.size();
-        } else if (pattern == RelicPattern.LEVEL) {
-            int forward = RelicDefinition.levelForward(effectiveDepth);
-            int side = RelicDefinition.levelSide(effectiveDepth);
-            region = ReactionPlanner.levelRegion(origin, direction, forward, side);
-            totalWaves = region.size();
-        } else if (pattern == RelicPattern.BORE) {
-            totalWaves = lineDepth;
-        } else {
-            totalWaves = effectiveDepth;
-        }
-        int planned = pattern == RelicPattern.SHATTER
-                ? expectedShatterBlocks(effectiveDepth, s)
-                : Math.min(
-                        definition.theoreticalSecondaryBlocks(effectiveDepth, s.boreDepthMultiplier),
-                        s.maxBlocksPerReaction);
+        Set<BlockPosition> region = ReactionPlanner.regionFor(pattern, origin, direction, hitFace);
+        int totalWaves = region.size();
+        int planned = Math.min(region.size(), s.maxBlocksPerReaction);
 
         ReactionJob job = new ReactionJob(player.getUniqueId(), player.getWorld().getUID(),
-                origin, originBlock.getType(), direction, region, definition,
-                effectiveDepth, totalWaves, planned);
+                origin, originBlock.getType(), direction, region, definition, totalWaves, planned);
         activeJobs.put(player.getUniqueId(), job);
-
-        if (effectiveDepth < definition.depth() && s.actionbarMessages) {
-            player.sendActionBar(Component.text(
-                    "Relic depth limited to " + effectiveDepth + " on this server",
-                    NamedTextColor.GRAY));
-        }
 
         job.task = Bukkit.getScheduler().runTaskTimer(plugin,
                 () -> tick(job), s.initialPreviewDelayTicks, 1L);
@@ -192,7 +132,13 @@ public final class ReactionManager {
             cleanup(job, "origin block was not removed (synthetic or reverted break)");
             return;
         }
+        // The origin block already broke via the vanilla event before this job
+        // existed; count it toward the job's total so the boss bar (and the
+        // "N total, including the originally broken block" figure in the
+        // relic's lore) share one consistent denominator.
+        job.blocksBroken++;
         bossBars.show(job, player);
+        bossBars.update(job);
         startNextWave(job, world);
     }
 
@@ -207,29 +153,12 @@ public final class ReactionManager {
             return;
         }
         RelicPattern pattern = job.definition.pattern();
-        Set<BlockPosition> candidates;
-        if (pattern == RelicPattern.TUNNEL || pattern == RelicPattern.LEVEL) {
-            candidates = ReactionPlanner.regionBoundedWave(job.frontier, job.visited, job.region,
-                    ReactionPlanner.FAULT_OFFSETS);
-        } else if (pattern == RelicPattern.STAIRS || pattern == RelicPattern.STAIRS_UP) {
-            // Diagonal propagation: adjacent stair columns are only edge-adjacent
-            // (see ReactionPlanner.stairsRegion), so face-only offsets would need
-            // extra bridge hops to cross columns. Shatter's 26-neighbor offsets
-            // connect same-row cells straight across, one column to the next.
-            candidates = ReactionPlanner.regionBoundedWave(job.frontier, job.visited, job.region,
-                    ReactionPlanner.SHATTER_OFFSETS);
-        } else {
-            candidates = ReactionPlanner.nextWave(pattern, job.direction, job.frontier, job.visited);
-        }
+        Set<BlockPosition> candidates = ReactionPlanner.regionBoundedWave(job.frontier, job.visited, job.region,
+                ReactionPlanner.adjacencyFor(pattern));
         job.visited.addAll(candidates);
-        Collection<BlockPosition> rolled = candidates;
-        if (pattern == RelicPattern.SHATTER) {
-            rolled = ReactionPlanner.applyBreakChance(candidates,
-                    shatterChanceForWave(s, job.wavesCompleted + 1), random);
-        }
-        List<BlockPosition> eligible = new ArrayList<>(rolled.size());
-        for (BlockPosition pos : rolled) {
-            if (eligibility.isEligible(world, pos, job.originMaterial, job.definition.attunement())) {
+        List<BlockPosition> eligible = new ArrayList<>(candidates.size());
+        for (BlockPosition pos : candidates) {
+            if (eligibility.isEligible(world, pos)) {
                 eligible.add(pos);
             }
         }
@@ -318,7 +247,7 @@ public final class ReactionManager {
 
     /** Returns the number of breakBlock attempts consumed from the budget. */
     private int breakOne(ReactionJob job, Player player, World world, BlockPosition pos) {
-        if (!eligibility.isEligible(world, pos, job.originMaterial, job.definition.attunement())) {
+        if (!eligibility.isEligible(world, pos)) {
             preview.clearOne(job, world, pos);
             return 0;
         }
@@ -360,22 +289,6 @@ public final class ReactionManager {
 
     private static float previewProgress(int elapsedTicks, int waveDelayTicks) {
         return Math.min(0.9f, (elapsedTicks + 1.0f) / (waveDelayTicks + 1.0f));
-    }
-
-    private static double shatterChanceForWave(PluginSettings s, int waveNumber) {
-        return s.shatterBreakChance * Math.pow(s.shatterChanceDecayPerWave, waveNumber - 1);
-    }
-
-    /** Expected Shatter total under the configured chances, for boss bar progress. */
-    private static int expectedShatterBlocks(int depth, PluginSettings s) {
-        double total = 0;
-        for (int n = 1; n <= depth; n++) {
-            int outer = 2 * n + 1;
-            int inner = 2 * n - 1;
-            int shellSize = outer * outer * outer - inner * inner * inner;
-            total += shellSize * Math.min(1.0, shatterChanceForWave(s, n));
-        }
-        return Math.max(1, Math.min(s.maxBlocksPerReaction, (int) Math.round(total)));
     }
 
     public void onToolBreak(Player player, ItemStack brokenItem) {

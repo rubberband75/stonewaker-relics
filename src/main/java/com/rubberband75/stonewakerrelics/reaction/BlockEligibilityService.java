@@ -1,7 +1,6 @@
 package com.rubberband75.stonewakerrelics.reaction;
 
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
-import com.rubberband75.stonewakerrelics.item.RelicAttunement;
 import java.util.function.Supplier;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -33,10 +32,11 @@ public final class BlockEligibilityService {
 
     /**
      * The chunk-loaded check runs before any block access; getBlockAt on an
-     * unloaded chunk would synchronously load it.
+     * unloaded chunk would synchronously load it. Every relic is unbounded:
+     * any eligible mineable block qualifies, regardless of the originally
+     * mined block's type.
      */
-    public boolean isEligible(World world, BlockPosition pos, Material originMaterial,
-            RelicAttunement attunement) {
+    public boolean isEligible(World world, BlockPosition pos) {
         if (!world.isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
             return false;
         }
@@ -55,9 +55,6 @@ public final class BlockEligibilityService {
         if (s.unboundedMaterialDenylist.contains(type)) {
             return false;
         }
-        if (attunement == RelicAttunement.ATTUNED && !sameGroup(type, originMaterial)) {
-            return false;
-        }
         if (s.protectContainers || s.protectBlockEntities) {
             BlockState state = block.getState();
             if (s.protectContainers && state instanceof Container) {
@@ -68,14 +65,5 @@ public final class BlockEligibilityService {
             }
         }
         return true;
-    }
-
-    /**
-     * Attuned matching hook. MVP: every material is its own group. A
-     * material-groups config (e.g. IRON_ORE + DEEPSLATE_IRON_ORE) plugs in
-     * here later.
-     */
-    public boolean sameGroup(Material a, Material b) {
-        return a == b;
     }
 }

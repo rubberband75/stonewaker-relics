@@ -8,29 +8,46 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.random.RandomGenerator;
 import org.bukkit.block.BlockFace;
 
 /**
- * Pure geometry: wave derivation and intra-wave ring ordering. No Bukkit types
- * beyond enums, so everything here is unit-testable without a server.
+ * Pure geometry: fixed per-pattern region shapes and intra-wave ring
+ * ordering. No Bukkit types beyond enums, so everything here is
+ * unit-testable without a server.
  */
 public final class ReactionPlanner {
 
-    public static final List<BlockPosition> FAULT_OFFSETS = List.of(
+    /** Six face-adjacent neighbor offsets. */
+    public static final List<BlockPosition> FACE_OFFSETS = List.of(
             new BlockPosition(1, 0, 0), new BlockPosition(-1, 0, 0),
             new BlockPosition(0, 1, 0), new BlockPosition(0, -1, 0),
             new BlockPosition(0, 0, 1), new BlockPosition(0, 0, -1));
 
-    public static final List<BlockPosition> SHATTER_OFFSETS = generateShatterOffsets();
+    /** All 26 neighbor offsets, including edges and corners. */
+    public static final List<BlockPosition> ALL_NEIGHBOR_OFFSETS = generateAllNeighborOffsets();
 
     public static final BlockPosition UP = new BlockPosition(0, 1, 0);
     public static final BlockPosition DOWN = new BlockPosition(0, -1, 0);
 
+    private static final BlockPosition CANONICAL_ORIGIN = new BlockPosition(0, 0, 0);
+    private static final BlockPosition CANONICAL_DIRECTION = new BlockPosition(1, 0, 0);
+
+    /** Tunnel: blocks forward beyond the mined column, not counting the mined column itself. */
+    private static final int TUNNEL_FORWARD_STEPS = 3;
+
+    /** Ascend/Descend: columns beyond the mined column, not counting the mined column itself. */
+    private static final int STAIRCASE_FORWARD_STEPS = 3;
+
+    /** Excavate: columns forward beyond the mined column. */
+    private static final int EXCAVATE_FORWARD = 2;
+
+    /** Excavate: columns to each side of the mined column. */
+    private static final int EXCAVATE_SIDE = 1;
+
     private ReactionPlanner() {
     }
 
-    private static List<BlockPosition> generateShatterOffsets() {
+    private static List<BlockPosition> generateAllNeighborOffsets() {
         List<BlockPosition> offsets = new ArrayList<>(26);
         for (int dx = -1; dx <= 1; dx++) {
             for (int dy = -1; dy <= 1; dy++) {
@@ -45,42 +62,41 @@ public final class ReactionPlanner {
     }
 
     /**
-     * Derives the next wave's candidate positions from the previous wave's
-     * successful breaks. Does not mutate {@code visited}; the caller records
-     * accepted candidates.
+     * Every relic's fixed legal footprint, computed once at cast time. Every
+     * wave's candidates are filtered to this set, so nothing outside the
+     * shape can ever be proposed. {@code hitFace} is only consulted for
+     * {@link RelicPattern#DESCEND}, to decide which row of its origin column
+     * the mined block occupies; pass any horizontal face when computing a
+     * pattern's shape without a real mining event (see {@link #maxBlocks}).
      */
-    public static Set<BlockPosition> nextWave(RelicPattern pattern, BlockPosition direction,
-            Collection<BlockPosition> frontier, Set<BlockPosition> visited) {
-        LinkedHashSet<BlockPosition> out = new LinkedHashSet<>();
-        if (pattern == RelicPattern.BORE) {
-            for (BlockPosition pos : frontier) {
-                BlockPosition candidate = pos.offset(direction);
-                if (!visited.contains(candidate)) {
-                    out.add(candidate);
-                }
+    public static Set<BlockPosition> regionFor(RelicPattern pattern, BlockPosition origin,
+            BlockPosition direction, BlockFace hitFace) {
+        return switch (pattern) {
+            case TUNNEL -> tunnelRegion(origin, direction, UP, TUNNEL_FORWARD_STEPS);
+            case ASCEND -> stairsRegion(origin, direction, UP, STAIRCASE_FORWARD_STEPS);
+            case DESCEND -> {
+                int role = stairsRoleForHitFace(hitFace);
+                yield stairsRegion(origin.offset(0, -role, 0), direction, DOWN, STAIRCASE_FORWARD_STEPS);
             }
-            return out;
-        }
-        List<BlockPosition> offsets = pattern == RelicPattern.FAULT ? FAULT_OFFSETS : SHATTER_OFFSETS;
-        for (BlockPosition pos : frontier) {
-            for (BlockPosition offset : offsets) {
-                BlockPosition candidate = pos.offset(offset);
-                if (!visited.contains(candidate)) {
-                    out.add(candidate);
-                }
-            }
-        }
-        return out;
+            case EXCAVATE -> levelRegion(origin, direction, EXCAVATE_FORWARD, EXCAVATE_SIDE);
+        };
+    }
+
+    /** Which adjacency a pattern's region floods through; see {@link #regionBoundedWave}. */
+    public static List<BlockPosition> adjacencyFor(RelicPattern pattern) {
+        return switch (pattern) {
+            case TUNNEL, EXCAVATE -> FACE_OFFSETS;
+            case ASCEND, DESCEND -> ALL_NEIGHBOR_OFFSETS;
+        };
     }
 
     /**
-     * Tunnel's vertical companion direction: whichever of up/down grows the
-     * opening toward the player's own body slice (their feet block and the
-     * block above it). {@code playerFeetY} is the Y of the block the player's
-     * feet occupy, i.e. one above the block they're standing on.
+     * The total block count of a pattern's region — including the mined
+     * block itself — independent of where or which way it's cast. Used for
+     * relic lore, where there is no real origin/direction/hit face yet.
      */
-    public static BlockPosition tunnelCompanionOffset(int minedY, int playerFeetY) {
-        return minedY > playerFeetY ? DOWN : UP;
+    public static int maxBlocks(RelicPattern pattern) {
+        return regionFor(pattern, CANONICAL_ORIGIN, CANONICAL_DIRECTION, BlockFace.NORTH).size();
     }
 
     /**
@@ -89,7 +105,8 @@ public final class ReactionPlanner {
      * when the raytraced hit face was vertical (top or bottom of a block) —
      * e.g. the crosshair grazed the exposed top edge of a block that
      * protrudes from the wall — since that face carries no horizontal intent
-     * of its own to mine by.
+     * of its own to mine by. Every remaining pattern mines horizontally, so
+     * this fallback applies to all of them.
      */
     public static BlockPosition horizontalDirectionFromLook(double lookX, double lookZ) {
         return Math.abs(lookX) >= Math.abs(lookZ)
@@ -98,12 +115,12 @@ public final class ReactionPlanner {
     }
 
     /**
-     * Level's legal footprint: a two-tall, {@code (2*side+1)}-wide,
+     * Excavate's legal footprint: a two-tall, {@code (2*side+1)}-wide,
      * {@code (forward+1)}-long room — {@code forward} columns ahead of
      * {@code origin} in {@code direction}, plus {@code side} columns to each
      * side along the perpendicular horizontal axis. A plain axis-aligned box,
-     * so unlike Tunnel/Stairs it's fully connected by face adjacency alone —
-     * every cell is reachable from every other cell within the box.
+     * so unlike Tunnel/Ascend/Descend it's fully connected by face adjacency
+     * alone — every cell is reachable from every other cell within the box.
      */
     public static Set<BlockPosition> levelRegion(BlockPosition origin, BlockPosition direction,
             int forward, int side) {
@@ -120,16 +137,16 @@ public final class ReactionPlanner {
     }
 
     /**
-     * Tunnel's legal footprint: a two-cell-wide, {@code depth}-long ladder —
+     * Tunnel's legal footprint: a two-cell-wide, {@code steps}-long ladder —
      * one cell of the mining line at each step, plus its companion cell one
      * unit over. Computed once at cast time; every wave's candidates are
      * filtered to this set, so nothing outside the walkable shape can ever
      * be proposed.
      */
     public static Set<BlockPosition> tunnelRegion(BlockPosition origin, BlockPosition direction,
-            BlockPosition companionOffset, int depth) {
+            BlockPosition companionOffset, int steps) {
         LinkedHashSet<BlockPosition> region = new LinkedHashSet<>();
-        for (int k = 0; k <= depth; k++) {
+        for (int k = 0; k <= steps; k++) {
             BlockPosition core = origin.offset(direction.scale(k));
             region.add(core);
             region.add(core.offset(companionOffset));
@@ -138,10 +155,10 @@ public final class ReactionPlanner {
     }
 
     /**
-     * Which of the three rows of a Stairs column the mined block occupies —
-     * 0 = bottom, 1 = middle, 2 = top — decided purely by which face was hit,
-     * so it's the same regardless of where the player is standing or how far
-     * down their own staircase they are:
+     * Which of the three rows of Descend's origin column the mined block
+     * occupies — 0 = bottom, 1 = middle, 2 = top — decided purely by which
+     * face was hit, so it's the same regardless of where the player is
+     * standing or how far down their own staircase they are:
      *
      * <ul>
      *   <li>hit from the side (a horizontal face) → the mined block is the
@@ -152,8 +169,11 @@ public final class ReactionPlanner {
      *       the top; two more blocks open downward.</li>
      * </ul>
      *
-     * <p>Every hit face maps to a valid row, so Stairs always starts a
-     * reaction — there's no "unaligned, refuse" case.
+     * <p>Every hit face maps to a valid row, so Descend always starts a
+     * reaction — there's no "unaligned, refuse" case. Ascend has no
+     * equivalent: it always treats the mined block as column 0's floor,
+     * regardless of hit face — ascending is "build a ramp up from where I'm
+     * mining," so there's nothing to infer.
      */
     public static int stairsRoleForHitFace(BlockFace hitFace) {
         if (hitFace == BlockFace.UP) {
@@ -166,20 +186,19 @@ public final class ReactionPlanner {
     }
 
     /**
-     * Stairs' legal footprint: {@code depth + 1} three-cell-tall columns
-     * (bottom/middle/top), each one step further in {@code direction} and one
-     * block further along {@code verticalStep} than the last — {@link #DOWN}
-     * for a descending staircase, {@link #UP} for an ascending one.
-     * {@code columnBase} is the bottom cell of column 0, i.e. {@code origin}
-     * shifted down by its own {@link #stairsRoleForHitFace}. A column's own
-     * three cells always stack upward from its base regardless of
-     * {@code verticalStep}: only the shift between columns changes sign.
+     * A staircase pattern's legal footprint: {@code steps + 1} three-cell-tall
+     * columns (bottom/middle/top), each one step further in {@code direction}
+     * and one block further along {@code verticalStep} than the last —
+     * {@link #DOWN} for Descend, {@link #UP} for Ascend. {@code columnBase}
+     * is the bottom cell of column 0. A column's own three cells always stack
+     * upward from its base regardless of {@code verticalStep}: only the shift
+     * between columns changes sign.
      */
     public static Set<BlockPosition> stairsRegion(BlockPosition columnBase, BlockPosition direction,
-            BlockPosition verticalStep, int depth) {
+            BlockPosition verticalStep, int steps) {
         LinkedHashSet<BlockPosition> region = new LinkedHashSet<>();
         BlockPosition step = direction.offset(verticalStep);
-        for (int k = 0; k <= depth; k++) {
+        for (int k = 0; k <= steps; k++) {
             BlockPosition base = columnBase.offset(step.scale(k));
             region.add(base);
             region.add(base.offset(UP));
@@ -190,11 +209,10 @@ public final class ReactionPlanner {
 
     /**
      * Flood-fills through {@code region} via {@code offsets}-adjacency from
-     * the current frontier — the same propagation rule as Fault/Shatter, just
-     * bounded to a precomputed shape instead of open-ended. Shared by Tunnel
-     * (using {@link #FAULT_OFFSETS}, face adjacency only) and Stairs (using
-     * {@link #SHATTER_OFFSETS}, which adds the edge-diagonal step that
-     * connects one column straight to the next — see {@link #stairsRegion}).
+     * the current frontier. Tunnel and Excavate use {@link #FACE_OFFSETS}
+     * (simple, fully-connected shapes); Ascend and Descend use
+     * {@link #ALL_NEIGHBOR_OFFSETS}, which adds the edge-diagonal step that
+     * connects one column straight to the next — see {@link #stairsRegion}.
      * A cell that couldn't break yet (e.g. the origin protrudes from the
      * wall, so its neighbor was already open air) is reached again once the
      * shape reconnects around it — no pattern-specific retry bookkeeping
@@ -212,26 +230,6 @@ public final class ReactionPlanner {
             }
         }
         return out;
-    }
-
-    /**
-     * Rolls each candidate against {@code chance}, keeping input order. The
-     * caller has already recorded every candidate as visited, so a block that
-     * fails its roll is permanently skipped — it never breaks and never gets a
-     * second roll from another parent.
-     */
-    public static List<BlockPosition> applyBreakChance(Collection<BlockPosition> candidates,
-            double chance, RandomGenerator random) {
-        if (chance >= 1.0) {
-            return new ArrayList<>(candidates);
-        }
-        List<BlockPosition> kept = new ArrayList<>(candidates.size());
-        for (BlockPosition pos : candidates) {
-            if (random.nextDouble() < chance) {
-                kept.add(pos);
-            }
-        }
-        return kept;
     }
 
     /**

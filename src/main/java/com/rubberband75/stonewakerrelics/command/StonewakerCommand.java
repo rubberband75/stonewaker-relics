@@ -1,11 +1,9 @@
 package com.rubberband75.stonewakerrelics.command;
 
 import com.rubberband75.stonewakerrelics.StonewakerRelicsPlugin;
-import com.rubberband75.stonewakerrelics.item.RelicAttunement;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,8 +18,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 public final class StonewakerCommand implements CommandExecutor, TabCompleter {
-
-    private static final int MAX_GIVE_DEPTH = 99;
 
     private final StonewakerRelicsPlugin plugin;
 
@@ -50,10 +46,9 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
             return;
         }
-        if (args.length < 5) {
+        if (args.length < 3) {
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker give <player> <bore|tunnel|stairs|stairs_up|level|fault|shatter> "
-                            + "<attuned|unbounded> <depth> [amount]",
+                    "Usage: /stonewaker give <player> <tunnel|ascend|descend|excavate> [amount]",
                     NamedTextColor.RED));
             return;
         }
@@ -63,20 +58,14 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             return;
         }
         RelicPattern pattern = parseEnum(RelicPattern.class, args[2]);
-        RelicAttunement attunement = parseEnum(RelicAttunement.class, args[3]);
-        if (pattern == null || attunement == null) {
-            sender.sendMessage(Component.text("Unknown pattern or attunement.", NamedTextColor.RED));
+        if (pattern == null) {
+            sender.sendMessage(Component.text("Unknown pattern.", NamedTextColor.RED));
             return;
         }
-        int depth = parseInt(args[4], -1);
-        if (depth < 1 || depth > MAX_GIVE_DEPTH) {
-            sender.sendMessage(Component.text("Depth must be 1-" + MAX_GIVE_DEPTH + ".", NamedTextColor.RED));
-            return;
-        }
-        int amount = args.length >= 6 ? parseInt(args[5], 1) : 1;
+        int amount = args.length >= 4 ? parseInt(args[3], 1) : 1;
         amount = Math.max(1, Math.min(16, amount));
 
-        RelicDefinition definition = new RelicDefinition(pattern, attunement, depth);
+        RelicDefinition definition = new RelicDefinition(pattern);
         ItemStack item = plugin.relicFactory().createRelic(definition, amount);
         Map<Integer, ItemStack> leftover = target.getInventory().addItem(item);
         for (ItemStack rest : leftover.values()) {
@@ -132,8 +121,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         String version = plugin.getPluginMeta().getVersion();
         sender.sendMessage(Component.text("Stonewaker Relics v" + version, NamedTextColor.LIGHT_PURPLE));
         sender.sendMessage(Component.text(
-                "/stonewaker give <player> <bore|tunnel|stairs|stairs_up|level|fault|shatter> "
-                        + "<attuned|unbounded> <depth> [amount]",
+                "/stonewaker give <player> <tunnel|ascend|descend|excavate> [amount]",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/stonewaker cancel — cancel your active reaction",
                 NamedTextColor.GRAY));
@@ -148,11 +136,8 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         if (args[0].equalsIgnoreCase("give")) {
             return switch (args.length) {
                 case 2 -> null; // player names
-                case 3 -> filter(
-                        List.of("bore", "tunnel", "stairs", "stairs_up", "level", "fault", "shatter"), args[2]);
-                case 4 -> filter(List.of("attuned", "unbounded"), args[3]);
-                case 5 -> filter(List.of("1", "2", "3"), args[4]);
-                case 6 -> filter(List.of("1", "16"), args[5]);
+                case 3 -> filter(List.of("tunnel", "ascend", "descend", "excavate"), args[2]);
+                case 4 -> filter(List.of("1", "16"), args[3]);
                 default -> List.of();
             };
         }

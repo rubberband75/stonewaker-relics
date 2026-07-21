@@ -3,6 +3,7 @@ package com.rubberband75.stonewakerrelics;
 import com.rubberband75.stonewakerrelics.command.StonewakerCommand;
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
+import com.rubberband75.stonewakerrelics.item.RelicRecipeRegistry;
 import com.rubberband75.stonewakerrelics.listener.MiningListener;
 import com.rubberband75.stonewakerrelics.listener.PlayerCleanupListener;
 import com.rubberband75.stonewakerrelics.reaction.BlockEligibilityService;
@@ -21,9 +22,10 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         this.settings = PluginSettings.load(this);
-        this.relicFactory = new RelicFactory(this, this::settings);
+        this.relicFactory = new RelicFactory(this);
         this.eligibility = new BlockEligibilityService(this::settings);
         this.reactionManager = new ReactionManager(this, this::settings, eligibility, relicFactory);
+        new RelicRecipeRegistry(this, relicFactory).registerAll();
 
         getServer().getPluginManager().registerEvents(
                 new MiningListener(this::settings, relicFactory, eligibility, reactionManager), this);

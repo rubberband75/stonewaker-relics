@@ -24,13 +24,9 @@ public final class PluginSettings {
     public final int waveDelayTicks;
     public final int ringDelayTicks;
     public final int maxRingsPerWave;
-    public final int maxDepth;
-    public final int boreDepthMultiplier;
     public final int maxBlocksPerReaction;
     public final int maxBlocksPerTickPerReaction;
     public final int maxBlocksPerTickGlobal;
-    public final double shatterBreakChance;
-    public final double shatterChanceDecayPerWave;
 
     public final boolean previewEnabled;
     public final double viewerRadius;
@@ -38,7 +34,6 @@ public final class PluginSettings {
     public final boolean playSound;
 
     public final boolean bossbarEnabled;
-    public final boolean actionbarMessages;
 
     public final Set<ToolCategory> enabledToolCategories;
 
@@ -72,13 +67,9 @@ public final class PluginSettings {
         this.waveDelayTicks = clamp(c.getInt("reaction.wave-delay-ticks", 3), 1, 40);
         this.ringDelayTicks = clamp(c.getInt("reaction.ring-delay-ticks", 1), 0, 20);
         this.maxRingsPerWave = clamp(c.getInt("reaction.max-rings-per-wave", 8), 1, 16);
-        this.maxDepth = clamp(c.getInt("reaction.max-depth", 3), 1, 10);
-        this.boreDepthMultiplier = clamp(c.getInt("reaction.bore-depth-multiplier", 4), 1, 16);
-        this.maxBlocksPerReaction = clamp(c.getInt("reaction.max-blocks-per-reaction", 384), 1, 4096);
+        this.maxBlocksPerReaction = clamp(c.getInt("reaction.max-blocks-per-reaction", 32), 1, 4096);
         this.maxBlocksPerTickPerReaction = clamp(c.getInt("reaction.max-blocks-per-tick-per-reaction", 48), 1, 512);
         this.maxBlocksPerTickGlobal = clamp(c.getInt("reaction.max-blocks-per-tick-global", 96), 1, 1024);
-        this.shatterBreakChance = clamp(c.getDouble("reaction.shatter-break-chance", 0.9), 0.05, 1.0);
-        this.shatterChanceDecayPerWave = clamp(c.getDouble("reaction.shatter-chance-decay-per-wave", 0.75), 0.25, 1.0);
 
         this.previewEnabled = c.getBoolean("preview.enabled", true);
         this.viewerRadius = clamp(c.getDouble("preview.viewer-radius", 32.0), 4.0, 64.0);
@@ -86,7 +77,6 @@ public final class PluginSettings {
         this.playSound = c.getBoolean("preview.play-sound", true);
 
         this.bossbarEnabled = c.getBoolean("ui.bossbar-enabled", true);
-        this.actionbarMessages = c.getBoolean("ui.actionbar-messages", true);
 
         Set<ToolCategory> categories = EnumSet.noneOf(ToolCategory.class);
         for (String name : c.getStringList("tools.enabled-categories")) {

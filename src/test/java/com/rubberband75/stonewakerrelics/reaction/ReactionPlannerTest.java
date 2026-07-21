@@ -17,100 +17,63 @@ class ReactionPlannerTest {
     private static final BlockPosition ORIGIN = new BlockPosition(0, 0, 0);
     private static final BlockPosition DIR_X = new BlockPosition(1, 0, 0);
 
+    private static Set<BlockPosition> faceNeighborsOf(BlockPosition center) {
+        Set<BlockPosition> out = new HashSet<>();
+        for (BlockPosition offset : ReactionPlanner.FACE_OFFSETS) {
+            out.add(center.offset(offset));
+        }
+        return out;
+    }
+
     @Test
-    void faultOffsetsAreSixDistinctUnitVectors() {
-        assertEquals(6, ReactionPlanner.FAULT_OFFSETS.size());
-        assertEquals(6, Set.copyOf(ReactionPlanner.FAULT_OFFSETS).size());
-        for (BlockPosition offset : ReactionPlanner.FAULT_OFFSETS) {
+    void faceOffsetsAreSixDistinctUnitVectors() {
+        assertEquals(6, ReactionPlanner.FACE_OFFSETS.size());
+        assertEquals(6, Set.copyOf(ReactionPlanner.FACE_OFFSETS).size());
+        for (BlockPosition offset : ReactionPlanner.FACE_OFFSETS) {
             assertEquals(1, Math.abs(offset.x()) + Math.abs(offset.y()) + Math.abs(offset.z()));
         }
     }
 
     @Test
-    void shatterOffsetsAreTwentySixDistinctNeighbors() {
-        assertEquals(26, ReactionPlanner.SHATTER_OFFSETS.size());
-        assertEquals(26, Set.copyOf(ReactionPlanner.SHATTER_OFFSETS).size());
-        assertFalse(ReactionPlanner.SHATTER_OFFSETS.contains(new BlockPosition(0, 0, 0)));
-        for (BlockPosition offset : ReactionPlanner.SHATTER_OFFSETS) {
+    void allNeighborOffsetsAreTwentySixDistinctNeighbors() {
+        assertEquals(26, ReactionPlanner.ALL_NEIGHBOR_OFFSETS.size());
+        assertEquals(26, Set.copyOf(ReactionPlanner.ALL_NEIGHBOR_OFFSETS).size());
+        assertFalse(ReactionPlanner.ALL_NEIGHBOR_OFFSETS.contains(new BlockPosition(0, 0, 0)));
+        for (BlockPosition offset : ReactionPlanner.ALL_NEIGHBOR_OFFSETS) {
             assertTrue(Math.abs(offset.x()) <= 1 && Math.abs(offset.y()) <= 1 && Math.abs(offset.z()) <= 1);
         }
     }
 
-    /** Simulates an unobstructed world: every candidate breaks successfully. */
-    private static List<Set<BlockPosition>> simulate(RelicPattern pattern, int waves) {
-        Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
-        List<BlockPosition> frontier = List.of(ORIGIN);
-        List<Set<BlockPosition>> result = new ArrayList<>();
-        for (int i = 0; i < waves; i++) {
-            Set<BlockPosition> wave = ReactionPlanner.nextWave(pattern, DIR_X, frontier, visited);
-            visited.addAll(wave);
-            frontier = List.copyOf(wave);
-            result.add(wave);
-        }
-        return result;
+    @Test
+    void maxBlocksMatchesTheSpecifiedTotals() {
+        assertEquals(8, ReactionPlanner.maxBlocks(RelicPattern.TUNNEL));
+        assertEquals(12, ReactionPlanner.maxBlocks(RelicPattern.ASCEND));
+        assertEquals(12, ReactionPlanner.maxBlocks(RelicPattern.DESCEND));
+        assertEquals(18, ReactionPlanner.maxBlocks(RelicPattern.EXCAVATE));
     }
 
+    /**
+     * Locks in the Ascend/Descend direction: Ascend's staircase must climb
+     * above the mined block and never dip below it; Descend's must sink
+     * below the mined block and never climb far above it. A relic named
+     * "Ascend" that carves downward (or vice versa) is a correctness bug
+     * even though the underlying geometry helper (shared with the other
+     * direction) would still execute without error.
+     */
     @Test
-    void faultWaveSizesMatchExpectedTable() {
-        List<Set<BlockPosition>> waves = simulate(RelicPattern.FAULT, 3);
-        assertEquals(6, waves.get(0).size());
-        assertEquals(18, waves.get(1).size());
-        assertEquals(38, waves.get(2).size());
-        assertEquals(62, waves.stream().mapToInt(Set::size).sum());
-    }
+    void ascendClimbsAboveOriginAndDescendSinksBelowIt() {
+        Set<BlockPosition> ascend = ReactionPlanner.regionFor(RelicPattern.ASCEND, ORIGIN, DIR_X, BlockFace.NORTH);
+        Set<BlockPosition> descend = ReactionPlanner.regionFor(RelicPattern.DESCEND, ORIGIN, DIR_X, BlockFace.NORTH);
 
-    @Test
-    void shatterWaveSizesMatchExpectedTable() {
-        List<Set<BlockPosition>> waves = simulate(RelicPattern.SHATTER, 3);
-        assertEquals(26, waves.get(0).size());
-        assertEquals(98, waves.get(1).size());
-        assertEquals(218, waves.get(2).size());
-        assertEquals(342, waves.stream().mapToInt(Set::size).sum());
-    }
+        int ascendMaxY = ascend.stream().mapToInt(BlockPosition::y).max().orElseThrow();
+        int ascendMinY = ascend.stream().mapToInt(BlockPosition::y).min().orElseThrow();
+        assertTrue(ascendMaxY > ORIGIN.y(), "Ascend must reach above the mined block");
+        assertEquals(ORIGIN.y(), ascendMinY, "Ascend must never dip below the mined block");
 
-    @Test
-    void noPositionAppearsTwiceAndOriginIsNeverSecondary() {
-        for (RelicPattern pattern : List.of(RelicPattern.FAULT, RelicPattern.SHATTER)) {
-            List<Set<BlockPosition>> waves = simulate(pattern, 3);
-            Set<BlockPosition> seen = new HashSet<>();
-            for (Set<BlockPosition> wave : waves) {
-                assertFalse(wave.contains(ORIGIN), "origin returned as secondary block");
-                for (BlockPosition pos : wave) {
-                    assertTrue(seen.add(pos), "duplicate position " + pos);
-                }
-            }
-        }
-    }
-
-    @Test
-    void boreProducesOrderedLine() {
-        Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
-        List<BlockPosition> frontier = List.of(ORIGIN);
-        List<BlockPosition> line = new ArrayList<>();
-        for (int i = 0; i < 12; i++) {
-            Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.BORE, DIR_X, frontier, visited);
-            assertEquals(1, wave.size());
-            BlockPosition next = wave.iterator().next();
-            visited.add(next);
-            frontier = List.of(next);
-            line.add(next);
-        }
-        for (int i = 0; i < 12; i++) {
-            assertEquals(new BlockPosition(i + 1, 0, 0), line.get(i));
-        }
-    }
-
-    @Test
-    void tunnelCompanionOffsetOpensDownwardAtOrAboveEyeLevel() {
-        // Player's feet occupy Y=10 (standing on the block at Y=9).
-        assertEquals(new BlockPosition(0, -1, 0), ReactionPlanner.tunnelCompanionOffset(11, 10));
-        assertEquals(new BlockPosition(0, -1, 0), ReactionPlanner.tunnelCompanionOffset(12, 10));
-    }
-
-    @Test
-    void tunnelCompanionOffsetOpensUpwardAtOrBelowFootLevel() {
-        assertEquals(new BlockPosition(0, 1, 0), ReactionPlanner.tunnelCompanionOffset(10, 10));
-        assertEquals(new BlockPosition(0, 1, 0), ReactionPlanner.tunnelCompanionOffset(8, 10));
+        int descendMaxY = descend.stream().mapToInt(BlockPosition::y).max().orElseThrow();
+        int descendMinY = descend.stream().mapToInt(BlockPosition::y).min().orElseThrow();
+        assertTrue(descendMinY < ORIGIN.y(), "Descend must reach below the mined block");
+        assertTrue(descendMaxY <= ORIGIN.y() + 1, "Descend must never climb far above the mined block");
     }
 
     @Test
@@ -145,7 +108,7 @@ class ReactionPlannerTest {
     void levelRegionWaveStaysWithinTheBoxAndReachesForwardAndBothSides() {
         Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1);
         Set<BlockPosition> wave = ReactionPlanner.regionBoundedWave(List.of(ORIGIN),
-                new HashSet<>(Set.of(ORIGIN)), region, ReactionPlanner.FAULT_OFFSETS);
+                new HashSet<>(Set.of(ORIGIN)), region, ReactionPlanner.FACE_OFFSETS);
         assertEquals(Set.of(new BlockPosition(1, 0, 0), new BlockPosition(0, 1, 0),
                 new BlockPosition(0, 0, 1), new BlockPosition(0, 0, -1)), wave);
     }
@@ -169,13 +132,13 @@ class ReactionPlannerTest {
         List<BlockPosition> frontier = List.of(ORIGIN);
 
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(frontier, visited, region,
-                ReactionPlanner.FAULT_OFFSETS);
+                ReactionPlanner.FACE_OFFSETS);
         assertEquals(Set.of(new BlockPosition(1, 0, 0), new BlockPosition(0, 1, 0)), wave1);
         visited.addAll(wave1);
         frontier = List.copyOf(wave1);
 
         Set<BlockPosition> wave2 = ReactionPlanner.regionBoundedWave(frontier, visited, region,
-                ReactionPlanner.FAULT_OFFSETS);
+                ReactionPlanner.FACE_OFFSETS);
         assertEquals(Set.of(new BlockPosition(2, 0, 0), new BlockPosition(1, 1, 0)), wave2);
     }
 
@@ -184,7 +147,7 @@ class ReactionPlannerTest {
         BlockPosition companionOffset = new BlockPosition(0, 1, 0);
         Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 4);
         Set<BlockPosition> wave = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)),
-                region, ReactionPlanner.FAULT_OFFSETS);
+                region, ReactionPlanner.FACE_OFFSETS);
         // Only the forward core cell and the companion cell beside origin are legal;
         // backward, sideways (Z), and the opposite (down) vertical are all outside the region.
         assertEquals(Set.of(new BlockPosition(1, 0, 0), new BlockPosition(0, 1, 0)), wave);
@@ -204,7 +167,7 @@ class ReactionPlannerTest {
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
 
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
-                ReactionPlanner.FAULT_OFFSETS);
+                ReactionPlanner.FACE_OFFSETS);
         assertEquals(Set.of(new BlockPosition(1, 0, 0), new BlockPosition(0, 1, 0)), wave1);
         visited.addAll(wave1);
         // Only the core block actually broke; (0,1,0) was already air and never
@@ -212,7 +175,7 @@ class ReactionPlannerTest {
         List<BlockPosition> frontierAfterWave1 = List.of(new BlockPosition(1, 0, 0));
 
         Set<BlockPosition> wave2 = ReactionPlanner.regionBoundedWave(frontierAfterWave1, visited, region,
-                ReactionPlanner.FAULT_OFFSETS);
+                ReactionPlanner.FACE_OFFSETS);
         assertEquals(Set.of(new BlockPosition(2, 0, 0), new BlockPosition(1, 1, 0)), wave2);
     }
 
@@ -225,7 +188,7 @@ class ReactionPlannerTest {
         List<BlockPosition> frontier = List.of(new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0));
 
         Set<BlockPosition> wave = ReactionPlanner.regionBoundedWave(frontier, visited, region,
-                ReactionPlanner.FAULT_OFFSETS);
+                ReactionPlanner.FACE_OFFSETS);
         assertTrue(wave.isEmpty(), "region is exhausted at depth 1; nothing further should be proposed");
     }
 
@@ -268,13 +231,13 @@ class ReactionPlannerTest {
     }
 
     /**
-     * With Shatter's 26-neighbor offsets, a column's floor cell is
-     * edge-adjacent to every cell in the next column (see regionBoundedWave's
-     * javadoc), so breaking from the floor opens the whole next column in one
-     * wave. This also gives the shape redundant paths: if the mid-column cell
-     * fails to break, the top-of-column cell still reaches the next column's
-     * top directly, and can recover the previous column's top from there —
-     * something the old face-only adjacency couldn't do.
+     * With the 26-neighbor offsets, a column's floor cell is edge-adjacent to
+     * every cell in the next column (see regionBoundedWave's javadoc), so
+     * breaking from the floor opens the whole next column in one wave. This
+     * also gives the shape redundant paths: if the mid-column cell fails to
+     * break, the top-of-column cell still reaches the next column's top
+     * directly, and can recover the previous column's top from there —
+     * something face-only adjacency couldn't do.
      */
     @Test
     void stairsRegionOpensTheWholeNextColumnFromTheFloorInOneWave() {
@@ -282,7 +245,7 @@ class ReactionPlannerTest {
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
 
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
-                ReactionPlanner.SHATTER_OFFSETS);
+                ReactionPlanner.ALL_NEIGHBOR_OFFSETS);
         assertEquals(Set.of(new BlockPosition(0, 1, 0), new BlockPosition(1, -1, 0),
                 new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0)), wave1);
     }
@@ -293,7 +256,7 @@ class ReactionPlannerTest {
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
 
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
-                ReactionPlanner.SHATTER_OFFSETS);
+                ReactionPlanner.ALL_NEIGHBOR_OFFSETS);
         visited.addAll(wave1);
         // Simulate (0,1,0) [column 0's middle] failing to break; the rest of
         // wave 1 (all of column 1) still joins the frontier.
@@ -301,7 +264,7 @@ class ReactionPlannerTest {
                 new BlockPosition(1, -1, 0), new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0));
 
         Set<BlockPosition> wave2 = ReactionPlanner.regionBoundedWave(frontierAfterWave1, visited, region,
-                ReactionPlanner.SHATTER_OFFSETS);
+                ReactionPlanner.ALL_NEIGHBOR_OFFSETS);
         // Column 2 opens (via column 1's floor), and column 0's top — (0,2,0),
         // never reachable from the failed middle cell — recovers via column 1's
         // top instead.
@@ -322,15 +285,14 @@ class ReactionPlannerTest {
         Set<BlockPosition> visited = new HashSet<>(Set.of(top0));
 
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(top0), visited, region,
-                ReactionPlanner.SHATTER_OFFSETS);
+                ReactionPlanner.ALL_NEIGHBOR_OFFSETS);
         assertEquals(Set.of(new BlockPosition(0, 1, 0), new BlockPosition(1, 1, 0),
                 new BlockPosition(1, 2, 0), new BlockPosition(1, 3, 0)), wave1);
     }
 
     @Test
-    void faultWaveOneRingsArePoleFirstThenLateralsThenNearSide() {
-        Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.FAULT, DIR_X,
-                List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)));
+    void ringsOrderPoleFirstThenLateralsThenFarSide() {
+        Set<BlockPosition> wave = faceNeighborsOf(ORIGIN);
         BlockPosition pole = ReactionPlanner.poleFor(ORIGIN, DIR_X, 1);
         assertEquals(new BlockPosition(1, 0, 0), pole);
 
@@ -346,12 +308,13 @@ class ReactionPlannerTest {
 
     @Test
     void ringsPartitionTheWaveExactly() {
+        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 2, 1);
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
-        Set<BlockPosition> wave1 = ReactionPlanner.nextWave(RelicPattern.SHATTER, DIR_X,
-                List.of(ORIGIN), visited);
+        Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
+                ReactionPlanner.FACE_OFFSETS);
         visited.addAll(wave1);
-        Set<BlockPosition> wave2 = ReactionPlanner.nextWave(RelicPattern.SHATTER, DIR_X,
-                List.copyOf(wave1), visited);
+        Set<BlockPosition> wave2 = ReactionPlanner.regionBoundedWave(List.copyOf(wave1), visited, region,
+                ReactionPlanner.FACE_OFFSETS);
 
         BlockPosition pole = ReactionPlanner.poleFor(ORIGIN, DIR_X, 2);
         List<List<BlockPosition>> rings = ReactionPlanner.orderIntoRings(wave2, pole, 8);
@@ -364,59 +327,15 @@ class ReactionPlannerTest {
 
     @Test
     void ringOrderingIsDeterministic() {
-        Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.SHATTER, DIR_X,
-                List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)));
+        Set<BlockPosition> wave = faceNeighborsOf(ORIGIN);
         BlockPosition pole = ReactionPlanner.poleFor(ORIGIN, DIR_X, 1);
         assertEquals(ReactionPlanner.orderIntoRings(wave, pole, 8),
                 ReactionPlanner.orderIntoRings(wave, pole, 8));
     }
 
     @Test
-    void breakChanceOneKeepsEveryCandidate() {
-        Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.SHATTER, DIR_X,
-                List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)));
-        assertEquals(List.copyOf(wave),
-                ReactionPlanner.applyBreakChance(wave, 1.0, new java.util.Random(1)));
-    }
-
-    @Test
-    void breakChanceZeroRemovesEveryCandidate() {
-        Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.SHATTER, DIR_X,
-                List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)));
-        assertTrue(ReactionPlanner.applyBreakChance(wave, 0.0, new java.util.Random(1)).isEmpty());
-    }
-
-    @Test
-    void breakChanceIsSeedDeterministicAndOrderPreserving() {
-        Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.SHATTER, DIR_X,
-                List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)));
-        List<BlockPosition> a = ReactionPlanner.applyBreakChance(wave, 0.66, new java.util.Random(42));
-        List<BlockPosition> b = ReactionPlanner.applyBreakChance(wave, 0.66, new java.util.Random(42));
-        assertEquals(a, b);
-        List<BlockPosition> input = List.copyOf(wave);
-        int lastIndex = -1;
-        for (BlockPosition pos : a) {
-            int index = input.indexOf(pos);
-            assertTrue(index > lastIndex, "kept candidates must preserve input order");
-            lastIndex = index;
-        }
-    }
-
-    @Test
-    void breakChanceApproximatesConfiguredRate() {
-        List<BlockPosition> candidates = new ArrayList<>();
-        for (int i = 0; i < 20000; i++) {
-            candidates.add(new BlockPosition(i, 0, 0));
-        }
-        int kept = ReactionPlanner.applyBreakChance(candidates, 0.66, new java.util.Random(7)).size();
-        double rate = kept / 20000.0;
-        assertTrue(Math.abs(rate - 0.66) < 0.02, "kept rate " + rate + " should be near 0.66");
-    }
-
-    @Test
     void maxRingsMergesTailBucketsWithoutLosingBlocks() {
-        Set<BlockPosition> wave = ReactionPlanner.nextWave(RelicPattern.FAULT, DIR_X,
-                List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)));
+        Set<BlockPosition> wave = faceNeighborsOf(ORIGIN);
         BlockPosition pole = ReactionPlanner.poleFor(ORIGIN, DIR_X, 1);
         List<List<BlockPosition>> rings = ReactionPlanner.orderIntoRings(wave, pole, 2);
         assertEquals(2, rings.size());

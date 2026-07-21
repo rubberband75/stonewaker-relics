@@ -29,10 +29,9 @@ public final class ReactionJob {
     public final BlockPosition origin;
     public final Material originMaterial;
     public final BlockPosition direction;
-    /** Tunnel/Stairs only: the legal footprint the reaction is allowed to spread into. Null otherwise. */
+    /** The relic's fixed legal footprint; every wave's candidates are drawn from within it. */
     public final Set<BlockPosition> region;
     public final RelicDefinition definition;
-    public final int effectiveDepth;
     public final int totalWaves;
     public final int plannedTotalBlocks;
 
@@ -57,7 +56,7 @@ public final class ReactionJob {
 
     public ReactionJob(UUID playerId, UUID worldId, BlockPosition origin, Material originMaterial,
             BlockPosition direction, Set<BlockPosition> region, RelicDefinition definition,
-            int effectiveDepth, int totalWaves, int plannedTotalBlocks) {
+            int totalWaves, int plannedTotalBlocks) {
         this.playerId = playerId;
         this.worldId = worldId;
         this.origin = origin;
@@ -65,7 +64,6 @@ public final class ReactionJob {
         this.direction = direction;
         this.region = region;
         this.definition = definition;
-        this.effectiveDepth = effectiveDepth;
         this.totalWaves = totalWaves;
         this.plannedTotalBlocks = plannedTotalBlocks;
         this.visited.add(origin);

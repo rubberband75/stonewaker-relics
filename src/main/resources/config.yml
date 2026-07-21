@@ -15,16 +15,11 @@ reaction:
   wave-delay-ticks: 3
   ring-delay-ticks: 1
   max-rings-per-wave: 8
-  max-depth: 3
-  bore-depth-multiplier: 4
-  max-blocks-per-reaction: 384
+  # Excavate is the largest relic at 18 blocks (including the one mined);
+  # this is a safety ceiling, not a balance lever.
+  max-blocks-per-reaction: 32
   max-blocks-per-tick-per-reaction: 48
   max-blocks-per-tick-global: 96
-  # Each eligible Shatter candidate breaks (and propagates) with this chance.
-  # The chance is multiplied by the decay once per wave after the first.
-  # Skipped blocks are never retried. 1.0 / 1.0 restores full-cube behavior.
-  shatter-break-chance: 0.9
-  shatter-chance-decay-per-wave: 0.75
 
 preview:
   enabled: true
@@ -34,7 +29,6 @@ preview:
 
 ui:
   bossbar-enabled: true
-  actionbar-messages: true
 
 tools:
   enabled-categories:

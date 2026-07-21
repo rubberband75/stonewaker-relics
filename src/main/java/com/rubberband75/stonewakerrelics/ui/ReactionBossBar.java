@@ -47,13 +47,10 @@ public final class ReactionBossBar {
 
     private static BossBar.Color colorFor(ReactionJob job) {
         return switch (job.definition.pattern()) {
-            case BORE -> BossBar.Color.BLUE;
             case TUNNEL -> BossBar.Color.GREEN;
-            case STAIRS -> BossBar.Color.WHITE;
-            case STAIRS_UP -> BossBar.Color.PINK;
-            case LEVEL -> BossBar.Color.RED;
-            case FAULT -> BossBar.Color.YELLOW;
-            case SHATTER -> BossBar.Color.PURPLE;
+            case ASCEND -> BossBar.Color.WHITE;
+            case DESCEND -> BossBar.Color.BLUE;
+            case EXCAVATE -> BossBar.Color.RED;
         };
     }
 }
