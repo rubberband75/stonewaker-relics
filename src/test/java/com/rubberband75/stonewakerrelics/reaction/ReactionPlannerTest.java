@@ -227,11 +227,21 @@ class ReactionPlannerTest {
 
     @Test
     void stairsRegionIsColumnsSteppingForwardAndDownFromTheFloor() {
-        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, 2);
+        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, ReactionPlanner.DOWN, 2);
         assertEquals(Set.of(
                 new BlockPosition(0, 0, 0), new BlockPosition(0, 1, 0), new BlockPosition(0, 2, 0),
                 new BlockPosition(1, -1, 0), new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0),
                 new BlockPosition(2, -2, 0), new BlockPosition(2, -1, 0), new BlockPosition(2, 0, 0)),
+                region);
+    }
+
+    @Test
+    void stairsRegionIsColumnsSteppingForwardAndUpWhenAscending() {
+        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, ReactionPlanner.UP, 2);
+        assertEquals(Set.of(
+                new BlockPosition(0, 0, 0), new BlockPosition(0, 1, 0), new BlockPosition(0, 2, 0),
+                new BlockPosition(1, 1, 0), new BlockPosition(1, 2, 0), new BlockPosition(1, 3, 0),
+                new BlockPosition(2, 2, 0), new BlockPosition(2, 3, 0), new BlockPosition(2, 4, 0)),
                 region);
     }
 
@@ -246,7 +256,7 @@ class ReactionPlannerTest {
      */
     @Test
     void stairsRegionOpensTheWholeNextColumnFromTheFloorInOneWave() {
-        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, 2);
+        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, ReactionPlanner.DOWN, 2);
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
 
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
@@ -257,7 +267,7 @@ class ReactionPlannerTest {
 
     @Test
     void stairsRegionRecoversAnIsolatedTopCellThroughTheNextColumnsTopInstead() {
-        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, 2);
+        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, ReactionPlanner.DOWN, 2);
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
 
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
@@ -275,6 +285,24 @@ class ReactionPlannerTest {
         // top instead.
         assertEquals(Set.of(new BlockPosition(2, -2, 0), new BlockPosition(2, -1, 0),
                 new BlockPosition(2, 0, 0), new BlockPosition(0, 2, 0)), wave2);
+    }
+
+    /**
+     * Ascending mirrors descending exactly, but the "wide" role flips: since
+     * columns now shear forward-and-up instead of forward-and-down, it's the
+     * top of a column that's edge-adjacent to every cell of the next column,
+     * not the bottom (see stairsRegion's javadoc — same rule, opposite sign).
+     */
+    @Test
+    void stairsRegionOpensTheWholeNextColumnFromTheTopInOneWaveWhenAscending() {
+        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, ReactionPlanner.UP, 2);
+        BlockPosition top0 = new BlockPosition(0, 2, 0);
+        Set<BlockPosition> visited = new HashSet<>(Set.of(top0));
+
+        Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(top0), visited, region,
+                ReactionPlanner.SHATTER_OFFSETS);
+        assertEquals(Set.of(new BlockPosition(0, 1, 0), new BlockPosition(1, 1, 0),
+                new BlockPosition(1, 2, 0), new BlockPosition(1, 3, 0)), wave1);
     }
 
     @Test

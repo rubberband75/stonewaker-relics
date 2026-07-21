@@ -52,7 +52,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length < 5) {
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker give <player> <bore|tunnel|stairs|fault|shatter> "
+                    "Usage: /stonewaker give <player> <bore|tunnel|stairs|stairs_up|fault|shatter> "
                             + "<attuned|unbounded> <depth> [amount]",
                     NamedTextColor.RED));
             return;
@@ -132,7 +132,8 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         String version = plugin.getPluginMeta().getVersion();
         sender.sendMessage(Component.text("Stonewaker Relics v" + version, NamedTextColor.LIGHT_PURPLE));
         sender.sendMessage(Component.text(
-                "/stonewaker give <player> <bore|tunnel|stairs|fault|shatter> <attuned|unbounded> <depth> [amount]",
+                "/stonewaker give <player> <bore|tunnel|stairs|stairs_up|fault|shatter> "
+                        + "<attuned|unbounded> <depth> [amount]",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/stonewaker cancel — cancel your active reaction",
                 NamedTextColor.GRAY));
@@ -147,7 +148,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         if (args[0].equalsIgnoreCase("give")) {
             return switch (args.length) {
                 case 2 -> null; // player names
-                case 3 -> filter(List.of("bore", "tunnel", "stairs", "fault", "shatter"), args[2]);
+                case 3 -> filter(List.of("bore", "tunnel", "stairs", "stairs_up", "fault", "shatter"), args[2]);
                 case 4 -> filter(List.of("attuned", "unbounded"), args[3]);
                 case 5 -> filter(List.of("1", "2", "3"), args[4]);
                 case 6 -> filter(List.of("1", "16"), args[5]);

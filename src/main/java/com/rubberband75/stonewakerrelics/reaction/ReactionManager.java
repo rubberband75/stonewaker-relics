@@ -75,7 +75,8 @@ public final class ReactionManager {
         } else {
             direction = fallbackDirection;
         }
-        boolean horizontalOnly = pattern == RelicPattern.TUNNEL || pattern == RelicPattern.STAIRS;
+        boolean horizontalOnly = pattern == RelicPattern.TUNNEL || pattern == RelicPattern.STAIRS
+                || pattern == RelicPattern.STAIRS_UP;
         if (horizontalOnly && direction.y() != 0) {
             // The hit face was the top or bottom of the block (e.g. the crosshair
             // grazed the exposed top edge of a block sticking out of the wall) —
@@ -97,18 +98,24 @@ public final class ReactionManager {
             // +1: the companion cell beside origin can require one extra hop
             // (via the first core cell) to reach if it isn't breakable directly.
             totalWaves = lineDepth + 1;
-        } else if (pattern == RelicPattern.STAIRS) {
-            // Role depends only on which face was hit, not player position: a
-            // side hit makes the mined block column 0's middle, top/bottom
-            // hits make it the bottom/top. Always resolves, so Stairs always
-            // starts a reaction.
-            int role = ReactionPlanner.stairsRoleForHitFace(hitFace);
-            BlockPosition columnFloor = origin.offset(0, -role, 0);
-            region = ReactionPlanner.stairsRegion(columnFloor, direction, lineDepth);
-            // Generous on purpose: adjacent stair columns share only two cross
-            // edges (see ReactionPlanner.stairsRegion), so reaching the far end
-            // costs more hops per column than Tunnel's straight ladder. An
-            // overestimate here is free — the reaction stops itself via
+        } else if (pattern == RelicPattern.STAIRS || pattern == RelicPattern.STAIRS_UP) {
+            // Stairs: role depends only on which face was hit, not player
+            // position — a side hit makes the mined block column 0's middle,
+            // top/bottom hits make it the bottom/top. Always resolves, so
+            // Stairs always starts a reaction.
+            // Stairs Up: always starts at the bottom of column 0 regardless of
+            // hit face — ascending is "build a ramp up from where I'm mining,"
+            // so the mined block is always the floor of that ramp.
+            int role = pattern == RelicPattern.STAIRS_UP ? 0 : ReactionPlanner.stairsRoleForHitFace(hitFace);
+            BlockPosition columnBase = origin.offset(0, -role, 0);
+            BlockPosition verticalStep = pattern == RelicPattern.STAIRS_UP
+                    ? ReactionPlanner.UP
+                    : ReactionPlanner.DOWN;
+            region = ReactionPlanner.stairsRegion(columnBase, direction, verticalStep, lineDepth);
+            // Generous on purpose: the diagonal shear means the graph's true
+            // diameter is small but asymmetric (see regionBoundedWave's
+            // javadoc), and getting that exactly right isn't worth it — an
+            // overestimate here is free, since the reaction stops itself via
             // "frontier exhausted" once the region is actually carved out.
             totalWaves = 3 * (lineDepth + 1);
         } else if (pattern == RelicPattern.BORE) {
@@ -195,7 +202,7 @@ public final class ReactionManager {
         if (pattern == RelicPattern.TUNNEL) {
             candidates = ReactionPlanner.regionBoundedWave(job.frontier, job.visited, job.region,
                     ReactionPlanner.FAULT_OFFSETS);
-        } else if (pattern == RelicPattern.STAIRS) {
+        } else if (pattern == RelicPattern.STAIRS || pattern == RelicPattern.STAIRS_UP) {
             // Diagonal propagation: adjacent stair columns are only edge-adjacent
             // (see ReactionPlanner.stairsRegion), so face-only offsets would need
             // extra bridge hops to cross columns. Shatter's 26-neighbor offsets

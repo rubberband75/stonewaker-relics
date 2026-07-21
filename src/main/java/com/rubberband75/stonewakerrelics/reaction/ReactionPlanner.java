@@ -24,8 +24,8 @@ public final class ReactionPlanner {
 
     public static final List<BlockPosition> SHATTER_OFFSETS = generateShatterOffsets();
 
-    private static final BlockPosition UP = new BlockPosition(0, 1, 0);
-    private static final BlockPosition DOWN = new BlockPosition(0, -1, 0);
+    public static final BlockPosition UP = new BlockPosition(0, 1, 0);
+    public static final BlockPosition DOWN = new BlockPosition(0, -1, 0);
 
     private ReactionPlanner() {
     }
@@ -145,19 +145,23 @@ public final class ReactionPlanner {
 
     /**
      * Stairs' legal footprint: {@code depth + 1} three-cell-tall columns
-     * (floor/foot/eye), each one step further in {@code direction} and one
-     * block lower than the last. {@code columnFloor} is the floor cell of
-     * column 0, i.e. {@code origin} shifted down by its own
-     * {@link #stairsRoleForHitFace}.
+     * (bottom/middle/top), each one step further in {@code direction} and one
+     * block further along {@code verticalStep} than the last — {@link #DOWN}
+     * for a descending staircase, {@link #UP} for an ascending one.
+     * {@code columnBase} is the bottom cell of column 0, i.e. {@code origin}
+     * shifted down by its own {@link #stairsRoleForHitFace}. A column's own
+     * three cells always stack upward from its base regardless of
+     * {@code verticalStep}: only the shift between columns changes sign.
      */
-    public static Set<BlockPosition> stairsRegion(BlockPosition columnFloor, BlockPosition direction, int depth) {
+    public static Set<BlockPosition> stairsRegion(BlockPosition columnBase, BlockPosition direction,
+            BlockPosition verticalStep, int depth) {
         LinkedHashSet<BlockPosition> region = new LinkedHashSet<>();
-        BlockPosition step = new BlockPosition(direction.x(), -1, direction.z());
+        BlockPosition step = direction.offset(verticalStep);
         for (int k = 0; k <= depth; k++) {
-            BlockPosition floor = columnFloor.offset(step.scale(k));
-            region.add(floor);
-            region.add(floor.offset(UP));
-            region.add(floor.offset(UP).offset(UP));
+            BlockPosition base = columnBase.offset(step.scale(k));
+            region.add(base);
+            region.add(base.offset(UP));
+            region.add(base.offset(UP).offset(UP));
         }
         return region;
     }

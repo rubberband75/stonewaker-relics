@@ -20,7 +20,7 @@ public record RelicDefinition(RelicPattern pattern, RelicAttunement attunement, 
         return switch (pattern) {
             case BORE -> effectiveDepth * boreDepthMultiplier;
             case TUNNEL -> effectiveDepth * boreDepthMultiplier * 2 + 1;
-            case STAIRS -> effectiveDepth * boreDepthMultiplier * 3 + 2;
+            case STAIRS, STAIRS_UP -> effectiveDepth * boreDepthMultiplier * 3 + 2;
             case FAULT -> faultCumulative(effectiveDepth);
             case SHATTER -> shatterCumulative(effectiveDepth);
         };

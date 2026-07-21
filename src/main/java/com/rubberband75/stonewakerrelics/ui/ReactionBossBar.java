@@ -50,6 +50,7 @@ public final class ReactionBossBar {
             case BORE -> BossBar.Color.BLUE;
             case TUNNEL -> BossBar.Color.GREEN;
             case STAIRS -> BossBar.Color.WHITE;
+            case STAIRS_UP -> BossBar.Color.PINK;
             case FAULT -> BossBar.Color.YELLOW;
             case SHATTER -> BossBar.Color.PURPLE;
         };

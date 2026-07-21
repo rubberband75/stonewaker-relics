@@ -4,6 +4,7 @@ public enum RelicPattern {
     BORE("Bore"),
     TUNNEL("Tunnel"),
     STAIRS("Stairs"),
+    STAIRS_UP("Stairs Up"),
     FAULT("Fault"),
     SHATTER("Shatter");
 
