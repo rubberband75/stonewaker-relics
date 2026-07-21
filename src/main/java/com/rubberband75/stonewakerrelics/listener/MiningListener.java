@@ -67,7 +67,10 @@ public final class MiningListener implements Listener {
         }
         Block block = event.getBlock();
         BlockFace hitFace = rayTraceHitFace(player, block);
-        if (hitFace == null && relic.get().pattern() == RelicPattern.BORE) {
+        RelicPattern pattern = relic.get().pattern();
+        boolean needsRealHitFace = pattern == RelicPattern.BORE || pattern == RelicPattern.TUNNEL
+                || pattern == RelicPattern.STAIRS;
+        if (hitFace == null && needsRealHitFace) {
             return;
         }
         BlockPosition fallback = hitFace == null ? snapLookDirection(player) : null;

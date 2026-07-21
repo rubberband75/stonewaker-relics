@@ -39,6 +39,9 @@ ui:
 tools:
   enabled-categories:
     - PICKAXE
+    - SHOVEL
+    - AXE
+    - HOE
   allow-tool-to-break: true
 
 safety:

@@ -2,6 +2,8 @@ package com.rubberband75.stonewakerrelics.item;
 
 public enum RelicPattern {
     BORE("Bore"),
+    TUNNEL("Tunnel"),
+    STAIRS("Stairs"),
     FAULT("Fault"),
     SHATTER("Shatter");
 

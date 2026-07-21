@@ -19,6 +19,8 @@ public record RelicDefinition(RelicPattern pattern, RelicAttunement attunement, 
     public int theoreticalSecondaryBlocks(int effectiveDepth, int boreDepthMultiplier) {
         return switch (pattern) {
             case BORE -> effectiveDepth * boreDepthMultiplier;
+            case TUNNEL -> effectiveDepth * boreDepthMultiplier * 2 + 1;
+            case STAIRS -> effectiveDepth * boreDepthMultiplier * 3 + 2;
             case FAULT -> faultCumulative(effectiveDepth);
             case SHATTER -> shatterCumulative(effectiveDepth);
         };

@@ -28,6 +28,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Vector;
 
 public final class ReactionManager {
 
@@ -66,6 +67,7 @@ public final class ReactionManager {
     public void start(Player player, RelicDefinition definition, Block originBlock,
             BlockFace hitFace, BlockPosition fallbackDirection) {
         PluginSettings s = settings.get();
+        RelicPattern pattern = definition.pattern();
         BlockPosition direction;
         if (hitFace != null) {
             BlockFace mining = hitFace.getOppositeFace();
@@ -73,18 +75,55 @@ public final class ReactionManager {
         } else {
             direction = fallbackDirection;
         }
+        boolean horizontalOnly = pattern == RelicPattern.TUNNEL || pattern == RelicPattern.STAIRS;
+        if (horizontalOnly && direction.y() != 0) {
+            // The hit face was the top or bottom of the block (e.g. the crosshair
+            // grazed the exposed top edge of a block sticking out of the wall) —
+            // that face carries no horizontal intent, and these patterns never
+            // mine vertically, so fall back to the player's look yaw instead.
+            Vector look = player.getLocation().getDirection();
+            direction = ReactionPlanner.horizontalDirectionFromLook(look.getX(), look.getZ());
+        }
         int effectiveDepth = Math.min(definition.depth(), s.maxDepth);
-        int totalWaves = definition.pattern() == RelicPattern.BORE
-                ? effectiveDepth * s.boreDepthMultiplier
-                : effectiveDepth;
-        int planned = definition.pattern() == RelicPattern.SHATTER
+        int lineDepth = effectiveDepth * s.boreDepthMultiplier;
+
+        BlockPosition origin = BlockPosition.of(originBlock);
+        Set<BlockPosition> region = null;
+        int totalWaves;
+        if (pattern == RelicPattern.TUNNEL) {
+            BlockPosition companionOffset = ReactionPlanner.tunnelCompanionOffset(
+                    originBlock.getY(), player.getLocation().getBlockY());
+            region = ReactionPlanner.tunnelRegion(origin, direction, companionOffset, lineDepth);
+            // +1: the companion cell beside origin can require one extra hop
+            // (via the first core cell) to reach if it isn't breakable directly.
+            totalWaves = lineDepth + 1;
+        } else if (pattern == RelicPattern.STAIRS) {
+            // Role depends only on which face was hit, not player position: a
+            // side hit makes the mined block column 0's middle, top/bottom
+            // hits make it the bottom/top. Always resolves, so Stairs always
+            // starts a reaction.
+            int role = ReactionPlanner.stairsRoleForHitFace(hitFace);
+            BlockPosition columnFloor = origin.offset(0, -role, 0);
+            region = ReactionPlanner.stairsRegion(columnFloor, direction, lineDepth);
+            // Generous on purpose: adjacent stair columns share only two cross
+            // edges (see ReactionPlanner.stairsRegion), so reaching the far end
+            // costs more hops per column than Tunnel's straight ladder. An
+            // overestimate here is free — the reaction stops itself via
+            // "frontier exhausted" once the region is actually carved out.
+            totalWaves = 3 * (lineDepth + 1);
+        } else if (pattern == RelicPattern.BORE) {
+            totalWaves = lineDepth;
+        } else {
+            totalWaves = effectiveDepth;
+        }
+        int planned = pattern == RelicPattern.SHATTER
                 ? expectedShatterBlocks(effectiveDepth, s)
                 : Math.min(
                         definition.theoreticalSecondaryBlocks(effectiveDepth, s.boreDepthMultiplier),
                         s.maxBlocksPerReaction);
 
         ReactionJob job = new ReactionJob(player.getUniqueId(), player.getWorld().getUID(),
-                BlockPosition.of(originBlock), originBlock.getType(), direction, definition,
+                origin, originBlock.getType(), direction, region, definition,
                 effectiveDepth, totalWaves, planned);
         activeJobs.put(player.getUniqueId(), job);
 
@@ -151,11 +190,24 @@ public final class ReactionManager {
             cleanup(job, "total block cap reached");
             return;
         }
-        Set<BlockPosition> candidates = ReactionPlanner.nextWave(
-                job.definition.pattern(), job.direction, job.frontier, job.visited);
+        RelicPattern pattern = job.definition.pattern();
+        Set<BlockPosition> candidates;
+        if (pattern == RelicPattern.TUNNEL) {
+            candidates = ReactionPlanner.regionBoundedWave(job.frontier, job.visited, job.region,
+                    ReactionPlanner.FAULT_OFFSETS);
+        } else if (pattern == RelicPattern.STAIRS) {
+            // Diagonal propagation: adjacent stair columns are only edge-adjacent
+            // (see ReactionPlanner.stairsRegion), so face-only offsets would need
+            // extra bridge hops to cross columns. Shatter's 26-neighbor offsets
+            // connect same-row cells straight across, one column to the next.
+            candidates = ReactionPlanner.regionBoundedWave(job.frontier, job.visited, job.region,
+                    ReactionPlanner.SHATTER_OFFSETS);
+        } else {
+            candidates = ReactionPlanner.nextWave(pattern, job.direction, job.frontier, job.visited);
+        }
         job.visited.addAll(candidates);
         Collection<BlockPosition> rolled = candidates;
-        if (job.definition.pattern() == RelicPattern.SHATTER) {
+        if (pattern == RelicPattern.SHATTER) {
             rolled = ReactionPlanner.applyBreakChance(candidates,
                     shatterChanceForWave(s, job.wavesCompleted + 1), random);
         }

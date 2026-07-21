@@ -97,7 +97,7 @@ public final class PluginSettings {
             }
         }
         if (categories.isEmpty()) {
-            categories.add(ToolCategory.PICKAXE);
+            categories.addAll(Set.of(ToolCategory.PICKAXE, ToolCategory.SHOVEL, ToolCategory.AXE, ToolCategory.HOE));
         }
         this.enabledToolCategories = categories;
 

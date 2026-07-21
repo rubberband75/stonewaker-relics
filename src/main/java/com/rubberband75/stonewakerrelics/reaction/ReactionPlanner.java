@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.random.RandomGenerator;
+import org.bukkit.block.BlockFace;
 
 /**
  * Pure geometry: wave derivation and intra-wave ring ordering. No Bukkit types
@@ -22,6 +23,9 @@ public final class ReactionPlanner {
             new BlockPosition(0, 0, 1), new BlockPosition(0, 0, -1));
 
     public static final List<BlockPosition> SHATTER_OFFSETS = generateShatterOffsets();
+
+    private static final BlockPosition UP = new BlockPosition(0, 1, 0);
+    private static final BlockPosition DOWN = new BlockPosition(0, -1, 0);
 
     private ReactionPlanner() {
     }
@@ -62,6 +66,121 @@ public final class ReactionPlanner {
             for (BlockPosition offset : offsets) {
                 BlockPosition candidate = pos.offset(offset);
                 if (!visited.contains(candidate)) {
+                    out.add(candidate);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Tunnel's vertical companion direction: whichever of up/down grows the
+     * opening toward the player's own body slice (their feet block and the
+     * block above it). {@code playerFeetY} is the Y of the block the player's
+     * feet occupy, i.e. one above the block they're standing on.
+     */
+    public static BlockPosition tunnelCompanionOffset(int minedY, int playerFeetY) {
+        return minedY > playerFeetY ? DOWN : UP;
+    }
+
+    /**
+     * Tunnel's mining direction is always horizontal: this snaps the player's
+     * look vector to N/S/E/W by dominant axis, ignoring pitch entirely. Used
+     * when the raytraced hit face was vertical (top or bottom of a block) —
+     * e.g. the crosshair grazed the exposed top edge of a block that
+     * protrudes from the wall — since that face carries no horizontal intent
+     * of its own to mine by.
+     */
+    public static BlockPosition horizontalDirectionFromLook(double lookX, double lookZ) {
+        return Math.abs(lookX) >= Math.abs(lookZ)
+                ? new BlockPosition(lookX >= 0 ? 1 : -1, 0, 0)
+                : new BlockPosition(0, 0, lookZ >= 0 ? 1 : -1);
+    }
+
+    /**
+     * Tunnel's legal footprint: a two-cell-wide, {@code depth}-long ladder —
+     * one cell of the mining line at each step, plus its companion cell one
+     * unit over. Computed once at cast time; every wave's candidates are
+     * filtered to this set, so nothing outside the walkable shape can ever
+     * be proposed.
+     */
+    public static Set<BlockPosition> tunnelRegion(BlockPosition origin, BlockPosition direction,
+            BlockPosition companionOffset, int depth) {
+        LinkedHashSet<BlockPosition> region = new LinkedHashSet<>();
+        for (int k = 0; k <= depth; k++) {
+            BlockPosition core = origin.offset(direction.scale(k));
+            region.add(core);
+            region.add(core.offset(companionOffset));
+        }
+        return region;
+    }
+
+    /**
+     * Which of the three rows of a Stairs column the mined block occupies —
+     * 0 = bottom, 1 = middle, 2 = top — decided purely by which face was hit,
+     * so it's the same regardless of where the player is standing or how far
+     * down their own staircase they are:
+     *
+     * <ul>
+     *   <li>hit from the side (a horizontal face) → the mined block is the
+     *       middle; one block above and one below it complete column 0.</li>
+     *   <li>hit on top (the block's top face) → the mined block is the
+     *       bottom; two more blocks open upward.</li>
+     *   <li>hit from below (the block's bottom face) → the mined block is
+     *       the top; two more blocks open downward.</li>
+     * </ul>
+     *
+     * <p>Every hit face maps to a valid row, so Stairs always starts a
+     * reaction — there's no "unaligned, refuse" case.
+     */
+    public static int stairsRoleForHitFace(BlockFace hitFace) {
+        if (hitFace == BlockFace.UP) {
+            return 0;
+        }
+        if (hitFace == BlockFace.DOWN) {
+            return 2;
+        }
+        return 1;
+    }
+
+    /**
+     * Stairs' legal footprint: {@code depth + 1} three-cell-tall columns
+     * (floor/foot/eye), each one step further in {@code direction} and one
+     * block lower than the last. {@code columnFloor} is the floor cell of
+     * column 0, i.e. {@code origin} shifted down by its own
+     * {@link #stairsRoleForHitFace}.
+     */
+    public static Set<BlockPosition> stairsRegion(BlockPosition columnFloor, BlockPosition direction, int depth) {
+        LinkedHashSet<BlockPosition> region = new LinkedHashSet<>();
+        BlockPosition step = new BlockPosition(direction.x(), -1, direction.z());
+        for (int k = 0; k <= depth; k++) {
+            BlockPosition floor = columnFloor.offset(step.scale(k));
+            region.add(floor);
+            region.add(floor.offset(UP));
+            region.add(floor.offset(UP).offset(UP));
+        }
+        return region;
+    }
+
+    /**
+     * Flood-fills through {@code region} via {@code offsets}-adjacency from
+     * the current frontier — the same propagation rule as Fault/Shatter, just
+     * bounded to a precomputed shape instead of open-ended. Shared by Tunnel
+     * (using {@link #FAULT_OFFSETS}, face adjacency only) and Stairs (using
+     * {@link #SHATTER_OFFSETS}, which adds the edge-diagonal step that
+     * connects one column straight to the next — see {@link #stairsRegion}).
+     * A cell that couldn't break yet (e.g. the origin protrudes from the
+     * wall, so its neighbor was already open air) is reached again once the
+     * shape reconnects around it — no pattern-specific retry bookkeeping
+     * needed.
+     */
+    public static Set<BlockPosition> regionBoundedWave(Collection<BlockPosition> frontier, Set<BlockPosition> visited,
+            Set<BlockPosition> region, List<BlockPosition> offsets) {
+        LinkedHashSet<BlockPosition> out = new LinkedHashSet<>();
+        for (BlockPosition pos : frontier) {
+            for (BlockPosition offset : offsets) {
+                BlockPosition candidate = pos.offset(offset);
+                if (region.contains(candidate) && !visited.contains(candidate)) {
                     out.add(candidate);
                 }
             }

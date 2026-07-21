@@ -17,7 +17,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class RelicFactory {
 
-    public static final Material BASE_MATERIAL = Material.AMETHYST_SHARD;
+    /** Bore has no distinct texture of its own; everything else does. */
+    public static final Material DEFAULT_MATERIAL = Material.AMETHYST_SHARD;
     public static final int MAX_STACK_SIZE = 16;
     private static final int CURRENT_ITEM_VERSION = 1;
 
@@ -38,7 +39,7 @@ public final class RelicFactory {
     }
 
     public ItemStack createRelic(RelicDefinition definition, int amount) {
-        ItemStack item = new ItemStack(BASE_MATERIAL, Math.max(1, amount));
+        ItemStack item = new ItemStack(materialFor(definition.pattern()), Math.max(1, amount));
         item.editMeta(meta -> {
             meta.displayName(Component.text(definition.displayName(), NamedTextColor.LIGHT_PURPLE)
                     .decoration(TextDecoration.ITALIC, false));
@@ -86,6 +87,16 @@ public final class RelicFactory {
         } catch (IllegalArgumentException ex) {
             return Optional.empty();
         }
+    }
+
+    private static Material materialFor(RelicPattern pattern) {
+        return switch (pattern) {
+            case BORE -> DEFAULT_MATERIAL;
+            case TUNNEL -> Material.MINER_POTTERY_SHERD;
+            case STAIRS -> DEFAULT_MATERIAL;
+            case FAULT -> Material.NETHER_STAR;
+            case SHATTER -> Material.QUARTZ;
+        };
     }
 
     private static Component loreLine(String text) {

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.bukkit.block.BlockFace;
 import org.junit.jupiter.api.Test;
 
 class ReactionPlannerTest {
@@ -97,6 +98,183 @@ class ReactionPlannerTest {
         for (int i = 0; i < 12; i++) {
             assertEquals(new BlockPosition(i + 1, 0, 0), line.get(i));
         }
+    }
+
+    @Test
+    void tunnelCompanionOffsetOpensDownwardAtOrAboveEyeLevel() {
+        // Player's feet occupy Y=10 (standing on the block at Y=9).
+        assertEquals(new BlockPosition(0, -1, 0), ReactionPlanner.tunnelCompanionOffset(11, 10));
+        assertEquals(new BlockPosition(0, -1, 0), ReactionPlanner.tunnelCompanionOffset(12, 10));
+    }
+
+    @Test
+    void tunnelCompanionOffsetOpensUpwardAtOrBelowFootLevel() {
+        assertEquals(new BlockPosition(0, 1, 0), ReactionPlanner.tunnelCompanionOffset(10, 10));
+        assertEquals(new BlockPosition(0, 1, 0), ReactionPlanner.tunnelCompanionOffset(8, 10));
+    }
+
+    @Test
+    void horizontalDirectionFromLookFavorsTheDominantHorizontalAxis() {
+        assertEquals(new BlockPosition(1, 0, 0), ReactionPlanner.horizontalDirectionFromLook(0.9, 0.1));
+        assertEquals(new BlockPosition(-1, 0, 0), ReactionPlanner.horizontalDirectionFromLook(-0.9, 0.1));
+        assertEquals(new BlockPosition(0, 0, 1), ReactionPlanner.horizontalDirectionFromLook(0.1, 0.9));
+        assertEquals(new BlockPosition(0, 0, -1), ReactionPlanner.horizontalDirectionFromLook(0.1, -0.9));
+    }
+
+    @Test
+    void horizontalDirectionFromLookIgnoresPitchEntirely() {
+        // A near-straight-down look still resolves to a horizontal direction;
+        // the vertical component of the look vector is never consulted.
+        assertEquals(new BlockPosition(0, 0, 1), ReactionPlanner.horizontalDirectionFromLook(0.01, 0.02));
+    }
+
+    @Test
+    void tunnelRegionIsTheCoreLinePlusItsCompanionRow() {
+        BlockPosition companionOffset = new BlockPosition(0, 1, 0);
+        Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 3);
+        assertEquals(Set.of(
+                new BlockPosition(0, 0, 0), new BlockPosition(0, 1, 0),
+                new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0),
+                new BlockPosition(2, 0, 0), new BlockPosition(2, 1, 0),
+                new BlockPosition(3, 0, 0), new BlockPosition(3, 1, 0)), region);
+    }
+
+    @Test
+    void tunnelWaveAdvancesBothRowsInLockstepWhenNothingBlocksThem() {
+        BlockPosition companionOffset = new BlockPosition(0, 1, 0);
+        Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 4);
+        Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
+        List<BlockPosition> frontier = List.of(ORIGIN);
+
+        Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(frontier, visited, region,
+                ReactionPlanner.FAULT_OFFSETS);
+        assertEquals(Set.of(new BlockPosition(1, 0, 0), new BlockPosition(0, 1, 0)), wave1);
+        visited.addAll(wave1);
+        frontier = List.copyOf(wave1);
+
+        Set<BlockPosition> wave2 = ReactionPlanner.regionBoundedWave(frontier, visited, region,
+                ReactionPlanner.FAULT_OFFSETS);
+        assertEquals(Set.of(new BlockPosition(2, 0, 0), new BlockPosition(1, 1, 0)), wave2);
+    }
+
+    @Test
+    void tunnelWaveNeverProposesCandidatesOutsideTheRegion() {
+        BlockPosition companionOffset = new BlockPosition(0, 1, 0);
+        Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 4);
+        Set<BlockPosition> wave = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)),
+                region, ReactionPlanner.FAULT_OFFSETS);
+        // Only the forward core cell and the companion cell beside origin are legal;
+        // backward, sideways (Z), and the opposite (down) vertical are all outside the region.
+        assertEquals(Set.of(new BlockPosition(1, 0, 0), new BlockPosition(0, 1, 0)), wave);
+    }
+
+    /**
+     * Simulates the origin protruding from the wall: its companion neighbor is
+     * already open air, so wave 1's companion candidate never breaks and never
+     * joins the frontier. The region is a ladder, so wave 2 still reaches that
+     * companion cell's neighbor one rung over — from the first core block,
+     * which is already in the frontier — with no retry bookkeeping involved.
+     */
+    @Test
+    void tunnelRecoversCompanionRowAfterAnEarlyMiss() {
+        BlockPosition companionOffset = new BlockPosition(0, 1, 0);
+        Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 4);
+        Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
+
+        Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
+                ReactionPlanner.FAULT_OFFSETS);
+        assertEquals(Set.of(new BlockPosition(1, 0, 0), new BlockPosition(0, 1, 0)), wave1);
+        visited.addAll(wave1);
+        // Only the core block actually broke; (0,1,0) was already air and never
+        // joins the frontier that seeds the next wave.
+        List<BlockPosition> frontierAfterWave1 = List.of(new BlockPosition(1, 0, 0));
+
+        Set<BlockPosition> wave2 = ReactionPlanner.regionBoundedWave(frontierAfterWave1, visited, region,
+                ReactionPlanner.FAULT_OFFSETS);
+        assertEquals(Set.of(new BlockPosition(2, 0, 0), new BlockPosition(1, 1, 0)), wave2);
+    }
+
+    @Test
+    void tunnelWaveStopsAtTheEdgeOfTheRegionWithoutOvershooting() {
+        BlockPosition companionOffset = new BlockPosition(0, 1, 0);
+        Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 1);
+        Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN, new BlockPosition(1, 0, 0),
+                new BlockPosition(0, 1, 0), new BlockPosition(1, 1, 0)));
+        List<BlockPosition> frontier = List.of(new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0));
+
+        Set<BlockPosition> wave = ReactionPlanner.regionBoundedWave(frontier, visited, region,
+                ReactionPlanner.FAULT_OFFSETS);
+        assertTrue(wave.isEmpty(), "region is exhausted at depth 1; nothing further should be proposed");
+    }
+
+    @Test
+    void stairsRoleForHitFaceMakesASideHitTheMiddleRow() {
+        assertEquals(1, ReactionPlanner.stairsRoleForHitFace(BlockFace.NORTH));
+        assertEquals(1, ReactionPlanner.stairsRoleForHitFace(BlockFace.SOUTH));
+        assertEquals(1, ReactionPlanner.stairsRoleForHitFace(BlockFace.EAST));
+        assertEquals(1, ReactionPlanner.stairsRoleForHitFace(BlockFace.WEST));
+    }
+
+    @Test
+    void stairsRoleForHitFaceMakesATopHitTheBottomRow() {
+        assertEquals(0, ReactionPlanner.stairsRoleForHitFace(BlockFace.UP));
+    }
+
+    @Test
+    void stairsRoleForHitFaceMakesABottomHitTheTopRow() {
+        assertEquals(2, ReactionPlanner.stairsRoleForHitFace(BlockFace.DOWN));
+    }
+
+    @Test
+    void stairsRegionIsColumnsSteppingForwardAndDownFromTheFloor() {
+        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, 2);
+        assertEquals(Set.of(
+                new BlockPosition(0, 0, 0), new BlockPosition(0, 1, 0), new BlockPosition(0, 2, 0),
+                new BlockPosition(1, -1, 0), new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0),
+                new BlockPosition(2, -2, 0), new BlockPosition(2, -1, 0), new BlockPosition(2, 0, 0)),
+                region);
+    }
+
+    /**
+     * With Shatter's 26-neighbor offsets, a column's floor cell is
+     * edge-adjacent to every cell in the next column (see regionBoundedWave's
+     * javadoc), so breaking from the floor opens the whole next column in one
+     * wave. This also gives the shape redundant paths: if the mid-column cell
+     * fails to break, the top-of-column cell still reaches the next column's
+     * top directly, and can recover the previous column's top from there —
+     * something the old face-only adjacency couldn't do.
+     */
+    @Test
+    void stairsRegionOpensTheWholeNextColumnFromTheFloorInOneWave() {
+        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, 2);
+        Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
+
+        Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
+                ReactionPlanner.SHATTER_OFFSETS);
+        assertEquals(Set.of(new BlockPosition(0, 1, 0), new BlockPosition(1, -1, 0),
+                new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0)), wave1);
+    }
+
+    @Test
+    void stairsRegionRecoversAnIsolatedTopCellThroughTheNextColumnsTopInstead() {
+        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, 2);
+        Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
+
+        Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
+                ReactionPlanner.SHATTER_OFFSETS);
+        visited.addAll(wave1);
+        // Simulate (0,1,0) [column 0's middle] failing to break; the rest of
+        // wave 1 (all of column 1) still joins the frontier.
+        List<BlockPosition> frontierAfterWave1 = List.of(
+                new BlockPosition(1, -1, 0), new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0));
+
+        Set<BlockPosition> wave2 = ReactionPlanner.regionBoundedWave(frontierAfterWave1, visited, region,
+                ReactionPlanner.SHATTER_OFFSETS);
+        // Column 2 opens (via column 1's floor), and column 0's top — (0,2,0),
+        // never reachable from the failed middle cell — recovers via column 1's
+        // top instead.
+        assertEquals(Set.of(new BlockPosition(2, -2, 0), new BlockPosition(2, -1, 0),
+                new BlockPosition(2, 0, 0), new BlockPosition(0, 2, 0)), wave2);
     }
 
     @Test
