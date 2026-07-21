@@ -2,6 +2,9 @@
 .gradle/
 build/
 
+# Eclipse-style IDE build output
+bin/
+
 # IDEs
 .idea/
 .vscode/

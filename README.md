@@ -144,7 +144,7 @@ without colliding.
 - A boss bar shows reaction progress; nearby players see the same crack previews.
 - **No attunement means no ore-safety net.** Every relic will happily chain through ores, rare
   blocks, or anything else adjacent to your tunnel — the only backstops are the `safety` denylist
-  and container/block-entity protection in `config.yml`. See `.context/` for balance notes.
+  and container/block-entity protection in `config.yml`. See `.context/RELICS.md` for balance notes.
 - Containers, spawners, and other block entities are protected by default; denylisted
   blocks (bedrock, portals, command blocks, ...) never break.
 

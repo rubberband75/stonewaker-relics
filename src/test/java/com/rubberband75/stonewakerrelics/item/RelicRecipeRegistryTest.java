@@ -15,8 +15,7 @@ class RelicRecipeRegistryTest {
      * mirror too (this is why Shears' diagonal works from either corner).
      * If two different relics' shapes are exact horizontal mirrors of each
      * other, the game engine treats them as one recipe and only whichever
-     * was registered last is ever craftable — exactly what happened with
-     * the original Ascend/Descend shapes. This asserts no such collision
+     * was registered last is ever craftable. This asserts no such collision
      * exists between any pair of relics.
      */
     @Test

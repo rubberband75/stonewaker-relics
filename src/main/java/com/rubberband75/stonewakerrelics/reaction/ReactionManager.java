@@ -45,8 +45,8 @@ public final class ReactionManager {
      * ItemMeta to stack at all, so per-item "spent" state would immediately
      * split the stack) — instead, "how many relics are spoken for" is simply
      * how many of a player's entries here share that relic's definition; see
-     * {@link #canStart}. Actual consumption still happens once per job, in
-     * {@link #cleanup}, exactly as it always has.
+     * {@link #canStart}. Actual consumption happens once per job, in
+     * {@link #cleanup}.
      */
     private final Map<UUID, List<ReactionJob>> activeJobs = new HashMap<>();
     private final Set<UUID> generatedBreakPlayers = new HashSet<>();

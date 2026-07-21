@@ -30,8 +30,8 @@ reaction:
   # requires 3, and so on; relics are still only actually consumed when each
   # reaction ends. All of a player's reactions share their one main hand, so a
   # tool breaking (or pressing F) stops every one of that player's reactions at
-  # once, each wherever it individually got to. Set to 1 to restore the old
-  # one-reaction-at-a-time behavior.
+  # once, each wherever it individually got to. Set to 1 to only allow one
+  # reaction at a time.
   max-concurrent-reactions: 4
 
 preview:
@@ -52,7 +52,8 @@ tools:
   # A secondary block only breaks if the tool in the player's main hand at that
   # moment could actually harvest it normally (e.g. a wooden pickaxe can't break
   # obsidian) — checked live per block, so switching tools mid-reaction changes
-  # what can break from that point on, same as it always could for drops/durability.
+  # what can break from that point on, consistent with how drops and durability
+  # already work.
   need-correct-tool: true
 
 safety:

@@ -22,8 +22,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * different relics whose shapes are exact horizontal mirrors of each other
  * therefore collide: the engine treats them as the same recipe, and only
  * one (whichever was registered later) is ever produced. See
- * {@code RelicRecipeRegistryTest} for the check that guards against
- * reintroducing this.
+ * {@code RelicRecipeRegistryTest} for the check that guards against this.
  */
 public final class RelicRecipeRegistry {
 
