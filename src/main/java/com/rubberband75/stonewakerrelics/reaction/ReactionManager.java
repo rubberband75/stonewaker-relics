@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.Component;
@@ -27,6 +28,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 
@@ -91,13 +93,20 @@ public final class ReactionManager {
         BlockPosition origin = BlockPosition.of(originBlock);
         Set<BlockPosition> region = null;
         int totalWaves;
+        // Region-bounded patterns (Tunnel/Stairs/Level) cap waves at the region's
+        // own cell count. That's not just generous, it's necessary: the region is
+        // real terrain, not guaranteed solid, so eligibility gaps can force the
+        // flood-fill through a winding path far longer than the region's
+        // straight-line span (e.g. a sparse, corridor-shaped Level area). A
+        // spanning walk of N cells never needs more than N-1 hops, so N waves is
+        // always enough — and never wasted, since the reaction still ends the
+        // moment nothing new is reachable (see startNextWave's "frontier
+        // exhausted" cleanup), not when the cap is hit.
         if (pattern == RelicPattern.TUNNEL) {
             BlockPosition companionOffset = ReactionPlanner.tunnelCompanionOffset(
                     originBlock.getY(), player.getLocation().getBlockY());
             region = ReactionPlanner.tunnelRegion(origin, direction, companionOffset, lineDepth);
-            // +1: the companion cell beside origin can require one extra hop
-            // (via the first core cell) to reach if it isn't breakable directly.
-            totalWaves = lineDepth + 1;
+            totalWaves = region.size();
         } else if (pattern == RelicPattern.STAIRS || pattern == RelicPattern.STAIRS_UP) {
             // Stairs: role depends only on which face was hit, not player
             // position — a side hit makes the mined block column 0's middle,
@@ -112,20 +121,12 @@ public final class ReactionManager {
                     ? ReactionPlanner.UP
                     : ReactionPlanner.DOWN;
             region = ReactionPlanner.stairsRegion(columnBase, direction, verticalStep, lineDepth);
-            // Generous on purpose: the diagonal shear means the graph's true
-            // diameter is small but asymmetric (see regionBoundedWave's
-            // javadoc), and getting that exactly right isn't worth it — an
-            // overestimate here is free, since the reaction stops itself via
-            // "frontier exhausted" once the region is actually carved out.
-            totalWaves = 3 * (lineDepth + 1);
+            totalWaves = region.size();
         } else if (pattern == RelicPattern.LEVEL) {
             int forward = RelicDefinition.levelForward(effectiveDepth);
             int side = RelicDefinition.levelSide(effectiveDepth);
             region = ReactionPlanner.levelRegion(origin, direction, forward, side);
-            // Exact, not generous: a plain axis-aligned box is fully connected by
-            // face adjacency, so the farthest cell is exactly forward+side+1 hops
-            // away (Manhattan distance) — no diagonal shear to complicate it.
-            totalWaves = forward + side + 1;
+            totalWaves = region.size();
         } else if (pattern == RelicPattern.BORE) {
             totalWaves = lineDepth;
         } else {
@@ -411,6 +412,7 @@ public final class ReactionManager {
             return;
         }
         job.finished = true;
+        consumeRelic(job);
         if (job.task != null) {
             job.task.cancel();
             job.task = null;
@@ -425,6 +427,49 @@ public final class ReactionManager {
         activeJobs.remove(job.playerId, job);
         debug(job, "ended: " + reason + " (" + job.blocksBroken + " blocks, "
                 + job.wavesCompleted + " waves)");
+    }
+
+    /**
+     * Relics are one-time use: whatever ends the reaction, natural completion
+     * or a cancel, consumes one relic. Checks the offhand first — the common
+     * case — but a reaction can also end because the relic left the offhand
+     * (e.g. the player pressed F to swap hands mid-reaction), and it
+     * shouldn't survive that either, so this falls back to searching the
+     * rest of the inventory (main hand included) for a matching stack. If
+     * it's gone entirely (dropped, given away), there's nothing left to
+     * consume and this is a no-op.
+     */
+    private void consumeRelic(ReactionJob job) {
+        Player player = Bukkit.getPlayer(job.playerId);
+        if (player == null) {
+            return;
+        }
+        PlayerInventory inventory = player.getInventory();
+        if (consumeIfMatches(job.definition, inventory.getItemInOffHand(), inventory::setItemInOffHand)) {
+            return;
+        }
+        ItemStack[] contents = inventory.getStorageContents();
+        for (int slot = 0; slot < contents.length; slot++) {
+            int s = slot;
+            if (consumeIfMatches(job.definition, contents[slot], item -> inventory.setItem(s, item))) {
+                return;
+            }
+        }
+    }
+
+    /** Returns true (and consumes one) if {@code stack} matches {@code definition}. */
+    private boolean consumeIfMatches(RelicDefinition definition, ItemStack stack, Consumer<ItemStack> setter) {
+        Optional<RelicDefinition> parsed = relicFactory.parse(stack);
+        if (parsed.isEmpty() || !parsed.get().equals(definition)) {
+            return false;
+        }
+        if (stack.getAmount() <= 1) {
+            setter.accept(null);
+        } else {
+            stack.setAmount(stack.getAmount() - 1);
+            setter.accept(stack);
+        }
+        return true;
     }
 
     private void debug(ReactionJob job, String message) {

@@ -76,6 +76,12 @@ effective depth, total blocks, and blocks broken per tick.
 - **Sneak while mining** to bypass the relic and break just one block.
 - Switching your main-hand item mid-reaction does *not* stop the reaction — but your tool
   breaking does. Moving the relic out of your offhand (press **F**) cancels instantly.
+- **Relics are one-time use**: one relic is consumed the moment the reaction ends, whether it
+  finished naturally or was cut short (cancelled, tool broke, player disconnected, etc.). It
+  checks the offhand first, but pressing **F** to swap hands mid-reaction doesn't spare it —
+  that also ends the reaction, and the search falls back to the rest of the inventory (main
+  hand included) to consume it there instead. Only if the relic is gone entirely (dropped,
+  given away) before the reaction ends does nothing get consumed.
 - A boss bar shows reaction progress; nearby players see the same crack previews.
 - Containers, spawners, and other block entities are protected by default; denylisted
   blocks (bedrock, portals, command blocks, ...) never break.
