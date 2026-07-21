@@ -3,12 +3,14 @@ package com.rubberband75.stonewakerrelics;
 import com.rubberband75.stonewakerrelics.command.StonewakerCommand;
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
+import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.item.RelicRecipeRegistry;
 import com.rubberband75.stonewakerrelics.listener.MiningListener;
 import com.rubberband75.stonewakerrelics.listener.PlayerCleanupListener;
 import com.rubberband75.stonewakerrelics.player.PlayerPreferences;
 import com.rubberband75.stonewakerrelics.reaction.BlockEligibilityService;
 import com.rubberband75.stonewakerrelics.reaction.ReactionManager;
+import java.util.Locale;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -55,6 +57,18 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
         reloadConfig();
         this.settings = PluginSettings.load(this);
         reactionManager.cancelAll("configuration reloaded");
+    }
+
+    /**
+     * Persists one pattern-shape field to config.yml and re-derives settings
+     * immediately. Doesn't cancel active reactions — each already captured
+     * its own fixed region at cast time, so a live shape tweak only affects
+     * reactions started after it.
+     */
+    public void savePatternShapeField(RelicPattern pattern, String field, int value) {
+        getConfig().set("patterns." + pattern.name().toLowerCase(Locale.ROOT) + "." + field, value);
+        saveConfig();
+        this.settings = PluginSettings.load(this);
     }
 
     public PluginSettings settings() {

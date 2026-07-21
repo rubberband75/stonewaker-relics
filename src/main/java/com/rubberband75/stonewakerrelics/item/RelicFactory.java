@@ -1,6 +1,5 @@
 package com.rubberband75.stonewakerrelics.item;
 
-import com.rubberband75.stonewakerrelics.reaction.ReactionPlanner;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -34,10 +33,8 @@ public final class RelicFactory {
         item.editMeta(meta -> {
             meta.displayName(Component.text(definition.displayName(), definition.pattern().accentColor())
                     .decoration(TextDecoration.ITALIC, false));
-            int maxBlocks = ReactionPlanner.maxBlocks(definition.pattern());
             meta.lore(List.of(
-                    loreLine("Pattern: " + definition.pattern().displayName()),
-                    loreLine("Breaks up to " + maxBlocks + " blocks total"),
+                    loreLine(definition.pattern().description()),
                     Component.empty(),
                     Component.text("Hold in offhand while mining", NamedTextColor.DARK_GRAY)
                             .decoration(TextDecoration.ITALIC, true)));

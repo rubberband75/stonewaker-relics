@@ -32,4 +32,14 @@ public enum RelicPattern {
             case EXCAVATE -> NamedTextColor.RED;
         };
     }
+
+    /** A short, new-player-friendly line describing what the relic does, shown in its lore. */
+    public String description() {
+        return switch (this) {
+            case TUNNEL -> "Digs a narrow tunnel through stone.";
+            case ASCEND -> "Carves a staircase climbing upward.";
+            case DESCEND -> "Carves a staircase sinking downward.";
+            case EXCAVATE -> "Clears a wide open chamber.";
+        };
+    }
 }

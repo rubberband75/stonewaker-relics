@@ -1,6 +1,7 @@
 package com.rubberband75.stonewakerrelics.command;
 
 import com.rubberband75.stonewakerrelics.StonewakerRelicsPlugin;
+import com.rubberband75.stonewakerrelics.config.PatternShape;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.player.PlayerPreferences;
@@ -22,6 +23,8 @@ import org.bukkit.inventory.ItemStack;
 
 public final class StonewakerCommand implements CommandExecutor, TabCompleter {
 
+    private static final List<String> PATTERN_FIELDS = List.of("width", "height", "depth", "y-offset");
+
     private final StonewakerRelicsPlugin plugin;
 
     public StonewakerCommand(StonewakerRelicsPlugin plugin) {
@@ -38,11 +41,28 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             case "give" -> handleGive(sender, args);
             case "cancel" -> handleCancel(sender);
             case "reload" -> handleReload(sender);
-            case "debug" -> handleDebug(sender, args);
-            case "vertical" -> handleVertical(sender, args);
+            case "config" -> handleConfig(sender, args);
             default -> sendHelp(sender);
         }
         return true;
+    }
+
+    private void handleConfig(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sendConfigHelp(sender);
+            return;
+        }
+        switch (args[1].toLowerCase(Locale.ROOT)) {
+            case "pattern" -> handlePattern(sender, args);
+            case "vertical" -> handleVertical(sender, args);
+            case "debug" -> handleDebug(sender, args);
+            default -> sendConfigHelp(sender);
+        }
+    }
+
+    private void sendConfigHelp(CommandSender sender) {
+        sender.sendMessage(Component.text(
+                "Usage: /stonewaker config <pattern|vertical|debug> ...", NamedTextColor.RED));
     }
 
     private void handleGive(CommandSender sender, String[] args) {
@@ -151,18 +171,18 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             return;
         }
         PlayerPreferences preferences = plugin.playerPreferences();
-        if (args.length < 2) {
+        if (args.length < 3) {
             VerticalPreference current = preferences.verticalPreference(player);
             player.sendMessage(Component.text(
                     "Tunnel/Excavate vertical mode: " + current.argument()
-                            + ". Usage: /stonewaker vertical <auto|always-up|always-down>",
+                            + ". Usage: /stonewaker config vertical <auto|always-up|always-down>",
                     NamedTextColor.GRAY));
             return;
         }
-        VerticalPreference chosen = VerticalPreference.fromArgument(args[1]);
+        VerticalPreference chosen = VerticalPreference.fromArgument(args[2]);
         if (chosen == null) {
             player.sendMessage(Component.text(
-                    "Usage: /stonewaker vertical <auto|always-up|always-down>", NamedTextColor.RED));
+                    "Usage: /stonewaker config vertical <auto|always-up|always-down>", NamedTextColor.RED));
             return;
         }
         preferences.setVerticalPreference(player, chosen);
@@ -179,6 +199,67 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         };
     }
 
+    private void handlePattern(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("stonewaker.command.config.pattern")) {
+            sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage(Component.text(
+                    "Usage: /stonewaker config pattern <tunnel|ascend|descend|excavate> "
+                            + "[width|height|depth|y-offset] [value]",
+                    NamedTextColor.RED));
+            return;
+        }
+        RelicPattern pattern = parseEnum(RelicPattern.class, args[2]);
+        if (pattern == null) {
+            sender.sendMessage(Component.text("Unknown pattern.", NamedTextColor.RED));
+            return;
+        }
+        if (args.length < 5) {
+            sender.sendMessage(Component.text(describeShape(pattern, plugin.settings().shapeFor(pattern)),
+                    NamedTextColor.GRAY));
+            sender.sendMessage(Component.text(
+                    "Usage: /stonewaker config pattern <pattern> <width|height|depth|y-offset> <value>",
+                    NamedTextColor.GRAY));
+            return;
+        }
+        String field = args[3].toLowerCase(Locale.ROOT);
+        if (!PATTERN_FIELDS.contains(field)) {
+            sender.sendMessage(Component.text(
+                    "Unknown field. Use width, height, depth, or y-offset.", NamedTextColor.RED));
+            return;
+        }
+        Integer requested = parseIntOrNull(args[4]);
+        if (requested == null) {
+            sender.sendMessage(Component.text("Value must be a whole number.", NamedTextColor.RED));
+            return;
+        }
+        plugin.savePatternShapeField(pattern, field, requested);
+        PatternShape updated = plugin.settings().shapeFor(pattern);
+        int actual = shapeField(updated, field);
+        String adjusted = actual == requested ? "" : " (adjusted from " + requested + ")";
+        sender.sendMessage(Component.text(
+                pattern.displayName() + " " + field + " set to " + actual + adjusted + ". "
+                        + describeShape(pattern, updated),
+                NamedTextColor.GREEN));
+    }
+
+    private static String describeShape(RelicPattern pattern, PatternShape shape) {
+        return pattern.displayName() + ": width=" + shape.width() + " height=" + shape.height()
+                + " depth=" + shape.depth() + " y-offset=" + shape.yOffset()
+                + " (" + shape.totalBlocks() + " blocks total)";
+    }
+
+    private static int shapeField(PatternShape shape, String field) {
+        return switch (field) {
+            case "width" -> shape.width();
+            case "height" -> shape.height();
+            case "depth" -> shape.depth();
+            default -> shape.yOffset();
+        };
+    }
+
     private void handleReload(CommandSender sender) {
         if (!sender.hasPermission("stonewaker.command.reload")) {
             sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
@@ -190,15 +271,15 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
     }
 
     private void handleDebug(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("stonewaker.command.debug")) {
+        if (!sender.hasPermission("stonewaker.command.config.debug")) {
             sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
             return;
         }
-        if (args.length < 2 || !(args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("off"))) {
-            sender.sendMessage(Component.text("Usage: /stonewaker debug <on|off>", NamedTextColor.RED));
+        if (args.length < 3 || !(args[2].equalsIgnoreCase("on") || args[2].equalsIgnoreCase("off"))) {
+            sender.sendMessage(Component.text("Usage: /stonewaker config debug <on|off>", NamedTextColor.RED));
             return;
         }
-        boolean enabled = args[1].equalsIgnoreCase("on");
+        boolean enabled = args[2].equalsIgnoreCase("on");
         plugin.settings().debug = enabled;
         sender.sendMessage(Component.text("Debug logging " + (enabled ? "enabled" : "disabled") + ".",
                 NamedTextColor.GREEN));
@@ -212,16 +293,20 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/stonewaker cancel — cancel your active reaction",
                 NamedTextColor.GRAY));
+        sender.sendMessage(Component.text("/stonewaker reload", NamedTextColor.GRAY));
         sender.sendMessage(Component.text(
-                "/stonewaker vertical <auto|always-up|always-down> — which way Tunnel/Excavate open",
+                "/stonewaker config vertical <auto|always-up|always-down> — which way Tunnel/Excavate open",
                 NamedTextColor.GRAY));
-        sender.sendMessage(Component.text("/stonewaker reload | debug <on|off>", NamedTextColor.GRAY));
+        sender.sendMessage(Component.text(
+                "/stonewaker config pattern <pattern> [width|height|depth|y-offset] [value] — view or resize a relic",
+                NamedTextColor.GRAY));
+        sender.sendMessage(Component.text("/stonewaker config debug <on|off>", NamedTextColor.GRAY));
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return filter(List.of("give", "cancel", "reload", "debug", "vertical", "help"), args[0]);
+            return filter(List.of("give", "cancel", "reload", "config", "help"), args[0]);
         }
         if (args[0].equalsIgnoreCase("give")) {
             return switch (args.length) {
@@ -231,11 +316,28 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
                 default -> List.of();
             };
         }
-        if (args[0].equalsIgnoreCase("debug") && args.length == 2) {
-            return filter(List.of("on", "off"), args[1]);
+        if (args[0].equalsIgnoreCase("config")) {
+            return configTabComplete(args);
         }
-        if (args[0].equalsIgnoreCase("vertical") && args.length == 2) {
-            return filter(List.of("auto", "always-up", "always-down"), args[1]);
+        return List.of();
+    }
+
+    private static List<String> configTabComplete(String[] args) {
+        if (args.length == 2) {
+            return filter(List.of("pattern", "vertical", "debug"), args[1]);
+        }
+        if (args[1].equalsIgnoreCase("debug") && args.length == 3) {
+            return filter(List.of("on", "off"), args[2]);
+        }
+        if (args[1].equalsIgnoreCase("vertical") && args.length == 3) {
+            return filter(List.of("auto", "always-up", "always-down"), args[2]);
+        }
+        if (args[1].equalsIgnoreCase("pattern")) {
+            return switch (args.length) {
+                case 3 -> filter(List.of("tunnel", "ascend", "descend", "excavate"), args[2]);
+                case 4 -> filter(PATTERN_FIELDS, args[3]);
+                default -> List.of();
+            };
         }
         return List.of();
     }
@@ -273,6 +375,14 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             return Integer.parseInt(value);
         } catch (NumberFormatException ex) {
             return fallback;
+        }
+    }
+
+    private static Integer parseIntOrNull(String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException ex) {
+            return null;
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.rubberband75.stonewakerrelics.config;
 
+import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.reaction.ToolCategory;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -17,6 +18,7 @@ public final class PluginSettings {
 
     /** Which stance activates a reaction: true requires sneaking, false (default) requires not sneaking. */
     public final boolean mustSneak;
+    public final Map<RelicPattern, PatternShape> patternShapes;
     public final Map<GameMode, Boolean> gameModes;
     public final boolean worldsDefault;
     public final Map<String, Boolean> worldOverrides;
@@ -49,6 +51,13 @@ public final class PluginSettings {
     private PluginSettings(JavaPlugin plugin) {
         FileConfiguration c = plugin.getConfig();
 
+        Map<RelicPattern, PatternShape> shapes = new EnumMap<>(RelicPattern.class);
+        shapes.put(RelicPattern.TUNNEL, loadShape(c, "tunnel", 1, 2, 4, 0));
+        shapes.put(RelicPattern.ASCEND, loadShape(c, "ascend", 1, 3, 4, 1));
+        shapes.put(RelicPattern.DESCEND, loadShape(c, "descend", 1, 3, 4, -1));
+        shapes.put(RelicPattern.EXCAVATE, loadShape(c, "excavate", 3, 2, 3, 0));
+        this.patternShapes = shapes;
+
         this.mustSneak = c.getBoolean("activation.must-sneak", false);
         Map<GameMode, Boolean> modes = new EnumMap<>(GameMode.class);
         for (GameMode mode : GameMode.values()) {
@@ -70,7 +79,7 @@ public final class PluginSettings {
         this.waveDelayTicks = clamp(c.getInt("reaction.wave-delay-ticks", 3), 1, 40);
         this.ringDelayTicks = clamp(c.getInt("reaction.ring-delay-ticks", 1), 0, 20);
         this.maxRingsPerWave = clamp(c.getInt("reaction.max-rings-per-wave", 8), 1, 16);
-        this.maxBlocksPerReaction = clamp(c.getInt("reaction.max-blocks-per-reaction", 32), 1, 4096);
+        this.maxBlocksPerReaction = clamp(c.getInt("reaction.max-blocks-per-reaction", 64), 1, 4096);
         this.maxBlocksPerTickPerReaction = clamp(c.getInt("reaction.max-blocks-per-tick-per-reaction", 48), 1, 512);
         this.maxBlocksPerTickGlobal = clamp(c.getInt("reaction.max-blocks-per-tick-global", 96), 1, 1024);
         this.maxConcurrentReactions = clamp(c.getInt("reaction.max-concurrent-reactions", 4), 1, 16);
@@ -122,6 +131,20 @@ public final class PluginSettings {
 
     public boolean isWorldEnabled(String worldName) {
         return worldOverrides.getOrDefault(worldName, worldsDefault);
+    }
+
+    public PatternShape shapeFor(RelicPattern pattern) {
+        return patternShapes.get(pattern);
+    }
+
+    private static PatternShape loadShape(FileConfiguration c, String key,
+            int defWidth, int defHeight, int defDepth, int defYOffset) {
+        String base = "patterns." + key + ".";
+        return new PatternShape(
+                c.getInt(base + "width", defWidth),
+                c.getInt(base + "height", defHeight),
+                c.getInt(base + "depth", defDepth),
+                c.getInt(base + "y-offset", defYOffset));
     }
 
     private static int clamp(int value, int min, int max) {

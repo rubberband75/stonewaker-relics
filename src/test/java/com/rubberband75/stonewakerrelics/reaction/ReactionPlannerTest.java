@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rubberband75.stonewakerrelics.config.PatternShape;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.player.VerticalPreference;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -45,12 +45,17 @@ class ReactionPlannerTest {
         }
     }
 
+    /** The default shape shipped for each pattern must still total the historical block counts. */
     @Test
-    void maxBlocksMatchesTheSpecifiedTotals() {
-        assertEquals(8, ReactionPlanner.maxBlocks(RelicPattern.TUNNEL));
-        assertEquals(12, ReactionPlanner.maxBlocks(RelicPattern.ASCEND));
-        assertEquals(12, ReactionPlanner.maxBlocks(RelicPattern.DESCEND));
-        assertEquals(18, ReactionPlanner.maxBlocks(RelicPattern.EXCAVATE));
+    void defaultShapesMatchTheHistoricalTotals() {
+        assertEquals(8, ReactionPlanner.regionFor(RelicPattern.TUNNEL, ORIGIN, DIR_X, BlockFace.NORTH,
+                ReactionPlanner.UP, new PatternShape(1, 2, 4, 0)).size());
+        assertEquals(12, ReactionPlanner.regionFor(RelicPattern.ASCEND, ORIGIN, DIR_X, BlockFace.NORTH,
+                ReactionPlanner.UP, new PatternShape(1, 3, 4, 1)).size());
+        assertEquals(12, ReactionPlanner.regionFor(RelicPattern.DESCEND, ORIGIN, DIR_X, BlockFace.NORTH,
+                ReactionPlanner.UP, new PatternShape(1, 3, 4, -1)).size());
+        assertEquals(18, ReactionPlanner.regionFor(RelicPattern.EXCAVATE, ORIGIN, DIR_X, BlockFace.NORTH,
+                ReactionPlanner.UP, new PatternShape(3, 2, 3, 0)).size());
     }
 
     /**
@@ -63,10 +68,10 @@ class ReactionPlannerTest {
      */
     @Test
     void ascendClimbsAboveOriginAndDescendSinksBelowIt() {
-        Set<BlockPosition> ascend = ReactionPlanner.regionFor(
-                RelicPattern.ASCEND, ORIGIN, DIR_X, BlockFace.NORTH, ReactionPlanner.UP);
-        Set<BlockPosition> descend = ReactionPlanner.regionFor(
-                RelicPattern.DESCEND, ORIGIN, DIR_X, BlockFace.NORTH, ReactionPlanner.UP);
+        Set<BlockPosition> ascend = ReactionPlanner.regionFor(RelicPattern.ASCEND, ORIGIN, DIR_X,
+                BlockFace.NORTH, ReactionPlanner.UP, new PatternShape(1, 3, 4, 1));
+        Set<BlockPosition> descend = ReactionPlanner.regionFor(RelicPattern.DESCEND, ORIGIN, DIR_X,
+                BlockFace.NORTH, ReactionPlanner.UP, new PatternShape(1, 3, 4, -1));
 
         int ascendMaxY = ascend.stream().mapToInt(BlockPosition::y).max().orElseThrow();
         int ascendMinY = ascend.stream().mapToInt(BlockPosition::y).min().orElseThrow();
@@ -77,6 +82,26 @@ class ReactionPlannerTest {
         int descendMinY = descend.stream().mapToInt(BlockPosition::y).min().orElseThrow();
         assertTrue(descendMinY < ORIGIN.y(), "Descend must reach below the mined block");
         assertTrue(descendMaxY <= ORIGIN.y() + 1, "Descend must never climb far above the mined block");
+    }
+
+    @Test
+    void wideningTheCrossSectionSweepsBothSidesOfTheMiningLine() {
+        // width=3, height=1, depth=1: just the mined column's own row, widened sideways.
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(3, 1, 1, 0), 0);
+        assertEquals(Set.of(
+                new BlockPosition(0, 0, -1), new BlockPosition(0, 0, 0), new BlockPosition(0, 0, 1)),
+                region);
+    }
+
+    @Test
+    void nonzeroYOffsetSlopesEveryColumnEvenForAFlatPatternsShape() {
+        // A "Tunnel-shaped" region (width=1, height=1) can still slope if given a nonzero y-offset.
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 1, 3, 2), 0);
+        assertEquals(Set.of(
+                new BlockPosition(0, 0, 0), new BlockPosition(1, 2, 0), new BlockPosition(2, 4, 0)),
+                region);
     }
 
     @Test
@@ -122,8 +147,10 @@ class ReactionPlannerTest {
     }
 
     @Test
-    void levelRegionIsATwoTallBoxForwardAndToBothSides() {
-        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1, ReactionPlanner.UP);
+    void excavateShapeIsATwoTallBoxForwardAndToBothSides() {
+        // width=3 (1 each side), height=2, depth=2 (1 step beyond the mined column).
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(3, 2, 2, 0), 0);
         assertEquals(Set.of(
                 new BlockPosition(0, 0, -1), new BlockPosition(0, 1, -1),
                 new BlockPosition(0, 0, 0), new BlockPosition(0, 1, 0),
@@ -135,8 +162,9 @@ class ReactionPlannerTest {
     }
 
     @Test
-    void levelRegionOpensDownwardWhenGivenADownwardCompanionOffset() {
-        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1, ReactionPlanner.DOWN);
+    void excavateShapeOpensDownwardWhenOriginRowIsTheTop() {
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(3, 2, 2, 0), 1);
         assertEquals(Set.of(
                 new BlockPosition(0, 0, -1), new BlockPosition(0, -1, -1),
                 new BlockPosition(0, 0, 0), new BlockPosition(0, -1, 0),
@@ -148,8 +176,9 @@ class ReactionPlannerTest {
     }
 
     @Test
-    void levelRegionWaveStaysWithinTheBoxAndReachesForwardAndBothSides() {
-        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1, ReactionPlanner.UP);
+    void excavateWaveStaysWithinTheBoxAndReachesForwardAndBothSides() {
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(3, 2, 2, 0), 0);
         Set<BlockPosition> wave = ReactionPlanner.regionBoundedWave(List.of(ORIGIN),
                 new HashSet<>(Set.of(ORIGIN)), region, ReactionPlanner.FACE_OFFSETS);
         assertEquals(Set.of(new BlockPosition(1, 0, 0), new BlockPosition(0, 1, 0),
@@ -157,9 +186,9 @@ class ReactionPlannerTest {
     }
 
     @Test
-    void tunnelRegionIsTheCoreLinePlusItsCompanionRow() {
-        BlockPosition companionOffset = new BlockPosition(0, 1, 0);
-        Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 3);
+    void tunnelShapeIsTheCoreLinePlusItsCompanionRow() {
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 2, 4, 0), 0);
         assertEquals(Set.of(
                 new BlockPosition(0, 0, 0), new BlockPosition(0, 1, 0),
                 new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0),
@@ -169,8 +198,8 @@ class ReactionPlannerTest {
 
     @Test
     void tunnelWaveAdvancesBothRowsInLockstepWhenNothingBlocksThem() {
-        BlockPosition companionOffset = new BlockPosition(0, 1, 0);
-        Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 4);
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 2, 5, 0), 0);
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
         List<BlockPosition> frontier = List.of(ORIGIN);
 
@@ -187,8 +216,8 @@ class ReactionPlannerTest {
 
     @Test
     void tunnelWaveNeverProposesCandidatesOutsideTheRegion() {
-        BlockPosition companionOffset = new BlockPosition(0, 1, 0);
-        Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 4);
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 2, 5, 0), 0);
         Set<BlockPosition> wave = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), new HashSet<>(Set.of(ORIGIN)),
                 region, ReactionPlanner.FACE_OFFSETS);
         // Only the forward core cell and the companion cell beside origin are legal;
@@ -205,8 +234,8 @@ class ReactionPlannerTest {
      */
     @Test
     void tunnelRecoversCompanionRowAfterAnEarlyMiss() {
-        BlockPosition companionOffset = new BlockPosition(0, 1, 0);
-        Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 4);
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 2, 5, 0), 0);
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
 
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
@@ -224,8 +253,8 @@ class ReactionPlannerTest {
 
     @Test
     void tunnelWaveStopsAtTheEdgeOfTheRegionWithoutOvershooting() {
-        BlockPosition companionOffset = new BlockPosition(0, 1, 0);
-        Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 1);
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 2, 2, 0), 0);
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN, new BlockPosition(1, 0, 0),
                 new BlockPosition(0, 1, 0), new BlockPosition(1, 1, 0)));
         List<BlockPosition> frontier = List.of(new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0));
@@ -236,26 +265,34 @@ class ReactionPlannerTest {
     }
 
     @Test
-    void stairsRoleForHitFaceMakesASideHitTheMiddleRow() {
-        assertEquals(1, ReactionPlanner.stairsRoleForHitFace(BlockFace.NORTH));
-        assertEquals(1, ReactionPlanner.stairsRoleForHitFace(BlockFace.SOUTH));
-        assertEquals(1, ReactionPlanner.stairsRoleForHitFace(BlockFace.EAST));
-        assertEquals(1, ReactionPlanner.stairsRoleForHitFace(BlockFace.WEST));
+    void roleForHitFaceMakesASideHitTheMiddleRow() {
+        assertEquals(1, ReactionPlanner.roleForHitFace(BlockFace.NORTH, 3));
+        assertEquals(1, ReactionPlanner.roleForHitFace(BlockFace.SOUTH, 3));
+        assertEquals(1, ReactionPlanner.roleForHitFace(BlockFace.EAST, 3));
+        assertEquals(1, ReactionPlanner.roleForHitFace(BlockFace.WEST, 3));
     }
 
     @Test
-    void stairsRoleForHitFaceMakesATopHitTheBottomRow() {
-        assertEquals(0, ReactionPlanner.stairsRoleForHitFace(BlockFace.UP));
+    void roleForHitFaceMakesATopHitTheBottomRow() {
+        assertEquals(0, ReactionPlanner.roleForHitFace(BlockFace.UP, 3));
     }
 
     @Test
-    void stairsRoleForHitFaceMakesABottomHitTheTopRow() {
-        assertEquals(2, ReactionPlanner.stairsRoleForHitFace(BlockFace.DOWN));
+    void roleForHitFaceMakesABottomHitTheTopRow() {
+        assertEquals(2, ReactionPlanner.roleForHitFace(BlockFace.DOWN, 3));
     }
 
     @Test
-    void stairsRegionIsColumnsSteppingForwardAndDownFromTheFloor() {
-        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, ReactionPlanner.DOWN, 2);
+    void roleForHitFaceRoundsTheMiddleDownForAnEvenHeight() {
+        assertEquals(0, ReactionPlanner.roleForHitFace(BlockFace.UP, 4));
+        assertEquals(3, ReactionPlanner.roleForHitFace(BlockFace.DOWN, 4));
+        assertEquals(1, ReactionPlanner.roleForHitFace(BlockFace.NORTH, 4));
+    }
+
+    @Test
+    void staircaseShapeIsColumnsSteppingForwardAndDownFromTheFloor() {
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 3, 3, -1), 0);
         assertEquals(Set.of(
                 new BlockPosition(0, 0, 0), new BlockPosition(0, 1, 0), new BlockPosition(0, 2, 0),
                 new BlockPosition(1, -1, 0), new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0),
@@ -264,8 +301,9 @@ class ReactionPlannerTest {
     }
 
     @Test
-    void stairsRegionIsColumnsSteppingForwardAndUpWhenAscending() {
-        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, ReactionPlanner.UP, 2);
+    void staircaseShapeIsColumnsSteppingForwardAndUpWhenAscending() {
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 3, 3, 1), 0);
         assertEquals(Set.of(
                 new BlockPosition(0, 0, 0), new BlockPosition(0, 1, 0), new BlockPosition(0, 2, 0),
                 new BlockPosition(1, 1, 0), new BlockPosition(1, 2, 0), new BlockPosition(1, 3, 0),
@@ -283,8 +321,9 @@ class ReactionPlannerTest {
      * something face-only adjacency couldn't do.
      */
     @Test
-    void stairsRegionOpensTheWholeNextColumnFromTheFloorInOneWave() {
-        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, ReactionPlanner.DOWN, 2);
+    void descendingStaircaseOpensTheWholeNextColumnFromTheFloorInOneWave() {
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 3, 3, -1), 0);
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
 
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
@@ -294,8 +333,9 @@ class ReactionPlannerTest {
     }
 
     @Test
-    void stairsRegionRecoversAnIsolatedTopCellThroughTheNextColumnsTopInstead() {
-        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, ReactionPlanner.DOWN, 2);
+    void descendingStaircaseRecoversAnIsolatedTopCellThroughTheNextColumnsTopInstead() {
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 3, 3, -1), 0);
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
 
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
@@ -319,11 +359,12 @@ class ReactionPlannerTest {
      * Ascending mirrors descending exactly, but the "wide" role flips: since
      * columns now shear forward-and-up instead of forward-and-down, it's the
      * top of a column that's edge-adjacent to every cell of the next column,
-     * not the bottom (see stairsRegion's javadoc — same rule, opposite sign).
+     * not the bottom (see buildRegion's javadoc — same rule, opposite sign).
      */
     @Test
-    void stairsRegionOpensTheWholeNextColumnFromTheTopInOneWaveWhenAscending() {
-        Set<BlockPosition> region = ReactionPlanner.stairsRegion(ORIGIN, DIR_X, ReactionPlanner.UP, 2);
+    void ascendingStaircaseOpensTheWholeNextColumnFromTheTopInOneWave() {
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(1, 3, 3, 1), 0);
         BlockPosition top0 = new BlockPosition(0, 2, 0);
         Set<BlockPosition> visited = new HashSet<>(Set.of(top0));
 
@@ -351,7 +392,8 @@ class ReactionPlannerTest {
 
     @Test
     void ringsPartitionTheWaveExactly() {
-        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 2, 1, ReactionPlanner.UP);
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(ORIGIN, DIR_X,
+                new PatternShape(3, 2, 3, 0), 0);
         Set<BlockPosition> visited = new HashSet<>(Set.of(ORIGIN));
         Set<BlockPosition> wave1 = ReactionPlanner.regionBoundedWave(List.of(ORIGIN), visited, region,
                 ReactionPlanner.FACE_OFFSETS);
@@ -384,5 +426,14 @@ class ReactionPlannerTest {
         assertEquals(2, rings.size());
         assertEquals(List.of(pole), rings.get(0));
         assertEquals(5, rings.get(1).size());
+    }
+
+    @Test
+    void adjacencyForIsFaceOnlyWhenFlatAndFullNeighborhoodWhenSloped() {
+        assertEquals(ReactionPlanner.FACE_OFFSETS, ReactionPlanner.adjacencyFor(new PatternShape(1, 2, 4, 0)));
+        assertEquals(ReactionPlanner.ALL_NEIGHBOR_OFFSETS,
+                ReactionPlanner.adjacencyFor(new PatternShape(1, 3, 4, 1)));
+        assertEquals(ReactionPlanner.ALL_NEIGHBOR_OFFSETS,
+                ReactionPlanner.adjacencyFor(new PatternShape(1, 3, 4, -1)));
     }
 }

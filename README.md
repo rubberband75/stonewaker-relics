@@ -9,21 +9,45 @@ wave's shell like fire burning across a surface.
 
 ## Relics
 
-Every relic is a single, fixed pattern — no tiers, no attunement. Any eligible mineable block
-propagates the reaction, regardless of the type of block you mined.
+Every relic is a single pattern — no tiers, no attunement. Any eligible mineable block propagates
+the reaction, regardless of the type of block you mined. Each pattern's exact footprint is
+**configurable** (see [Shape configuration](#shape-configuration) below); the table shows the
+shipped defaults.
 
-| Pattern | Shape | Max blocks (incl. the one you mined) | Item | Name color |
+| Pattern | Shape | Default width × height × depth, y-offset | Item | Name color |
 | --- | --- | --- | --- | --- |
-| **Tunnel** | One companion block above or below the mined block (see Vertical mode), three more forward | 8 | Miner Pottery Sherd | Green |
-| **Ascend** | Two blocks above the mined block, then three more columns climbing forward and up | 12 | Shelter Pottery Sherd | White |
-| **Descend** | The two other cells of the mined block's column, then three more columns descending forward and down | 12 | Prize Pottery Sherd | Blue |
-| **Excavate** | One companion block above or below (see Vertical mode), one left, one right, and two forward — a flat, two-tall room | 18 | Flow Pottery Sherd | Red |
+| **Tunnel** | A companion row above/below the mined block (see Vertical mode), extending forward | 1 × 2 × 4, 0 | Miner Pottery Sherd | Green |
+| **Ascend** | A staircase climbing forward and up | 1 × 3 × 4, +1 | Shelter Pottery Sherd | White |
+| **Descend** | A staircase descending forward and down | 1 × 3 × 4, −1 | Prize Pottery Sherd | Blue |
+| **Excavate** | A flat, two-tall room extending forward and to both sides | 3 × 2 × 3, 0 | Flow Pottery Sherd | Red |
 
 Each relic's base item is a Pottery Sherd, repurposed purely for its distinct built-in icon — no
 vanilla sherd mechanics apply to a relic (it's identified by a PDC tag, not by material, so a real
 sherd you dig up never gets mistaken for one, and a relic could in principle be fed into a
 Decorated Pot recipe like any reused vanilla material could feed into some unrelated recipe). The
 name color matches its boss-bar color during a reaction.
+
+## Shape configuration
+
+Every pattern shares the same underlying shape: `depth` columns stepping forward from the mined
+block, each a `width x height` cross-section centered on the mining line, shifting `y-offset`
+blocks vertically per column (0 = flat, like Tunnel/Excavate by default; nonzero = a staircase,
+like Ascend/Descend by default — nothing stops you from giving Tunnel a slope, or widening Ascend
+into a staircase you can walk up side by side).
+
+Configurable two ways, and both take effect immediately without a restart:
+
+- **`config.yml`**, under `patterns:` (see the file for the full block with comments).
+- **In-game**: `/stonewaker config pattern <tunnel|ascend|descend|excavate> [width|height|depth|y-offset] [value]`.
+  Run with just a pattern name to see its current values and total block count; add a field and a
+  value to change it. `width` is always forced to the nearest odd number (every column is centered
+  on the mining line, so there's no center cell for an even width) and every dimension is clamped
+  to a sane range — a bad value is adjusted rather than rejected outright, and the command tells you
+  if it adjusted what you asked for.
+
+There's no fixed "max blocks" per pattern anymore — the total is just `width x height x depth`,
+recalculated live from whatever's currently configured. `reaction.max-blocks-per-reaction` remains
+a safety ceiling independent of this; raise it if you grow a pattern enough to exceed it.
 
 ## Crafting
 
@@ -88,30 +112,30 @@ without colliding.
   raytraced hit face; if that face is the top or bottom of a block (e.g. the crosshair grazes the
   exposed top edge of a block that protrudes from the wall), the mining direction is taken from
   the player's look yaw instead of that face. At cast time each relic fixes its whole footprint —
-  then spreads through that shape by adjacency, so nothing outside the shape can ever break.
-  Tunnel and Excavate use face (6-neighbor) adjacency, since both are simple, fully-connected
-  shapes; Ascend and Descend use full (26-neighbor) adjacency instead, because their columns
-  shear diagonally: a column's cells are edge-adjacent, not face-adjacent, to the next column's
-  cells, so face-only adjacency would need extra bridge hops to cross columns at all. A cell that
-  can't break yet (e.g. it's already open air, or a block a few steps in that hasn't been reached)
-  is simply picked up again once the shape reconnects around it — there's no separate retry
-  logic, the geometry itself provides the recovery.
+  then spreads through that shape by adjacency, so nothing outside the shape can ever break. A flat
+  shape (`y-offset: 0`, like Tunnel/Excavate by default) uses face (6-neighbor) adjacency, since
+  it's simple and fully connected; a sloped shape (nonzero `y-offset`, like Ascend/Descend by
+  default) uses full (26-neighbor) adjacency instead, because its columns shear diagonally: a
+  column's cells are edge-adjacent, not face-adjacent, to the next column's, so face-only adjacency
+  would need extra bridge hops to cross columns at all. A cell that can't break yet (e.g. it's
+  already open air, or a block a few steps in that hasn't been reached) is simply picked up again
+  once the shape reconnects around it — there's no separate retry logic, the geometry itself
+  provides the recovery.
 - **Ascend and Descend** always start a reaction; they're separate relics, not a toggle on one,
   because which way is useful is a deliberate choice the player makes before mining, the same way
-  choosing Tunnel vs. Excavate already is — not something to infer from context. Every column
-  after the first is one block forward and one block up (Ascend) or down (Descend) from the last.
-- **Descend** decides which of its origin column's three rows the mined block becomes purely from
-  which face was hit, never from where the player is standing. Hit from the side (a horizontal
-  face) → it's the middle, with one block opened above and one below to complete the column. Hit
-  on top → it's the bottom, opening two blocks upward. Hit from below → it's the top, opening two
-  blocks downward.
+  choosing Tunnel vs. Excavate already is — not something to infer from context. Each one's
+  `y-offset` (+1 for Ascend, −1 for Descend by default) is how many blocks its column shifts
+  vertically per forward step.
+- **Descend** decides which row of its origin column (bottom, middle, or top — rounding down for
+  an even configured height) the mined block becomes, purely from which face was hit, never from
+  where the player is standing: hit from the side (any horizontal face) → the middle row; hit on
+  top → the bottom row; hit from below → the top row.
 - **Ascend** always treats the mined block as the floor of its column, regardless of which face
-  was hit — ascending is "build a ramp up from where I'm mining," so the mined block is always the
-  floor of that ramp, opening two blocks upward from there.
-- **Excavate** breaks its companion block first (see Vertical mode below), then carves a flat,
-  two-tall room one block to each side and two blocks forward of that column.
+  was hit — ascending is "build a ramp up from where I'm mining," so there's nothing to infer.
+- **Excavate** breaks its companion block first (see Vertical mode below), then carves a flat room
+  extending forward and to both sides, per its configured width/height/depth.
 - **Vertical mode** controls which way Tunnel and Excavate's companion layer opens — the block
-  above/below the one you mined. `/stonewaker vertical <auto|always-up|always-down>` sets your own
+  above/below the one you mined. `/stonewaker config vertical <auto|always-up|always-down>` sets your own
   preference; it's per-player and persists across sessions. `auto` (the default) compares the
   mined block's height to your own: mining at or above eye level opens the companion layer
   downward, toward you; mining at or below foot level opens it upward — so the result is always
@@ -153,9 +177,10 @@ without colliding.
 ```
 /stonewaker give <player|@selector> <tunnel|ascend|descend|excavate> [amount]
 /stonewaker cancel
-/stonewaker vertical <auto|always-up|always-down>
 /stonewaker reload
-/stonewaker debug <on|off>
+/stonewaker config vertical <auto|always-up|always-down>
+/stonewaker config pattern <pattern> [width|height|depth|y-offset] [value]
+/stonewaker config debug <on|off>
 ```
 
 `give`'s target accepts a literal player name/UUID or a vanilla target selector — `@p` (nearest),
@@ -165,19 +190,22 @@ needs a player inventory. A selector matching several players gives each of them
 
 | Permission | Default | Grants |
 | --- | --- | --- |
-| `stonewaker.use` | everyone | Relic reactions, `/stonewaker cancel`, `/stonewaker vertical` |
+| `stonewaker.use` | everyone | Relic reactions, `/stonewaker cancel`, `/stonewaker config vertical` |
 | `stonewaker.command.give` | op | `/stonewaker give` |
+| `stonewaker.command.config.pattern` | op | `/stonewaker config pattern` |
 | `stonewaker.command.reload` | op | `/stonewaker reload` |
-| `stonewaker.command.debug` | op | `/stonewaker debug` |
+| `stonewaker.command.config.debug` | op | `/stonewaker config debug` |
 
 ## Configuration
 
 See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights:
 
+- `patterns` — each relic's width/height/depth/y-offset; see
+  [Shape configuration](#shape-configuration) above
 - `activation` — sneak gate (`must-sneak`), per-game-mode and per-world toggles
 - `reaction` — wave/ring tick delays, total/per-tick block budgets (per reaction and global), and
-  `max-concurrent-reactions` (how many reactions one player can run at once); since every relic's
-  shape is now fixed, `max-blocks-per-reaction` is a safety ceiling, not a balance lever
+  `max-concurrent-reactions` (how many reactions one player can run at once); `max-blocks-per-reaction`
+  is a safety ceiling independent of pattern size, not a balance lever
 - `preview` — crack-preview radius, per-viewer packet cap, sound
 - `ui` — boss bar
 - `tools` — which tool categories activate a relic, and whether secondary blocks require the

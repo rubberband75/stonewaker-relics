@@ -12,7 +12,7 @@ public enum VerticalPreference {
         this.argument = argument;
     }
 
-    /** The token used in {@code /stonewaker vertical <argument>}. */
+    /** The token used in {@code /stonewaker config vertical <argument>}. */
     public String argument() {
         return argument;
     }

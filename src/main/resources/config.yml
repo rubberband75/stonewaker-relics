@@ -1,3 +1,32 @@
+patterns:
+  # Each relic's footprint: `depth` columns stepping forward from the mined
+  # block, each column a `width` x `height` cross-section centered on the
+  # mining line, shifting `y-offset` blocks vertically per column (0 = flat,
+  # like Tunnel/Excavate; nonzero = a staircase, like Ascend/Descend).
+  # `width` must be odd (every column is centered on the mining line) and is
+  # rounded up automatically if not. Also adjustable in-game with
+  # /stonewaker config pattern <pattern> <width|height|depth|y-offset> [value].
+  tunnel:
+    width: 1
+    height: 2
+    depth: 4
+    y-offset: 0
+  ascend:
+    width: 1
+    height: 3
+    depth: 4
+    y-offset: 1
+  descend:
+    width: 1
+    height: 3
+    depth: 4
+    y-offset: -1
+  excavate:
+    width: 3
+    height: 2
+    depth: 3
+    y-offset: 0
+
 activation:
   # false (default): sneaking bypasses/cancels the relic, must stand normally to trigger it.
   # true: the opposite — sneaking is required to trigger the relic, standing normally
@@ -18,9 +47,10 @@ reaction:
   wave-delay-ticks: 3
   ring-delay-ticks: 1
   max-rings-per-wave: 8
-  # Excavate is the largest relic at 18 blocks (including the one mined);
-  # this is a safety ceiling, not a balance lever.
-  max-blocks-per-reaction: 32
+  # A safety ceiling, not a balance lever — raise this if you grow a pattern's
+  # shape enough that its total (width x height x depth) exceeds it, or its
+  # reaction will just stop early once the cap is hit.
+  max-blocks-per-reaction: 64
   max-blocks-per-tick-per-reaction: 48
   max-blocks-per-tick-global: 96
   # How many reactions the same player can have running at once (e.g. digging a

@@ -11,20 +11,24 @@ commands:
     usage: |
       /stonewaker give <player|@selector> <tunnel|ascend|descend|excavate> [amount]
       /stonewaker cancel
-      /stonewaker vertical <auto|always-up|always-down>
       /stonewaker reload
-      /stonewaker debug <on|off>
+      /stonewaker config vertical <auto|always-up|always-down>
+      /stonewaker config pattern <pattern> [width|height|depth|y-offset] [value]
+      /stonewaker config debug <on|off>
 
 permissions:
   stonewaker.use:
-    description: Allows relic reactions, /stonewaker cancel, and /stonewaker vertical
+    description: Allows relic reactions, /stonewaker cancel, and /stonewaker config vertical
     default: true
   stonewaker.command.give:
     description: Allows /stonewaker give
     default: op
+  stonewaker.command.config.pattern:
+    description: Allows /stonewaker config pattern
+    default: op
   stonewaker.command.reload:
     description: Allows /stonewaker reload
     default: op
-  stonewaker.command.debug:
-    description: Allows /stonewaker debug
+  stonewaker.command.config.debug:
+    description: Allows /stonewaker config debug
     default: op

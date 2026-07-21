@@ -31,6 +31,8 @@ public final class ReactionJob {
     public final BlockPosition direction;
     /** The relic's fixed legal footprint; every wave's candidates are drawn from within it. */
     public final Set<BlockPosition> region;
+    /** Which neighbor offsets the region floods through; see {@code ReactionPlanner.adjacencyFor}. */
+    public final List<BlockPosition> adjacency;
     public final RelicDefinition definition;
     public final int totalWaves;
     public final int plannedTotalBlocks;
@@ -55,14 +57,15 @@ public final class ReactionJob {
     public boolean finished;
 
     public ReactionJob(UUID playerId, UUID worldId, BlockPosition origin, Material originMaterial,
-            BlockPosition direction, Set<BlockPosition> region, RelicDefinition definition,
-            int totalWaves, int plannedTotalBlocks) {
+            BlockPosition direction, Set<BlockPosition> region, List<BlockPosition> adjacency,
+            RelicDefinition definition, int totalWaves, int plannedTotalBlocks) {
         this.playerId = playerId;
         this.worldId = worldId;
         this.origin = origin;
         this.originMaterial = originMaterial;
         this.direction = direction;
         this.region = region;
+        this.adjacency = adjacency;
         this.definition = definition;
         this.totalWaves = totalWaves;
         this.plannedTotalBlocks = plannedTotalBlocks;

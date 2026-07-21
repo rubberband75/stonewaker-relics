@@ -1,5 +1,6 @@
 package com.rubberband75.stonewakerrelics.reaction;
 
+import com.rubberband75.stonewakerrelics.config.PatternShape;
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
@@ -109,12 +110,15 @@ public final class ReactionManager {
         VerticalPreference preference = playerPreferences.verticalPreference(player);
         BlockPosition companionOffset = ReactionPlanner.resolveCompanionOffset(
                 preference, originBlock.getY(), player.getLocation().getBlockY());
-        Set<BlockPosition> region = ReactionPlanner.regionFor(pattern, origin, direction, hitFace, companionOffset);
+        PatternShape shape = s.shapeFor(pattern);
+        Set<BlockPosition> region = ReactionPlanner.regionFor(
+                pattern, origin, direction, hitFace, companionOffset, shape);
+        List<BlockPosition> adjacency = ReactionPlanner.adjacencyFor(shape);
         int totalWaves = region.size();
         int planned = Math.min(region.size(), s.maxBlocksPerReaction);
 
         ReactionJob job = new ReactionJob(player.getUniqueId(), player.getWorld().getUID(),
-                origin, originBlock.getType(), direction, region, definition, totalWaves, planned);
+                origin, originBlock.getType(), direction, region, adjacency, definition, totalWaves, planned);
         activeJobs.computeIfAbsent(player.getUniqueId(), k -> new ArrayList<>()).add(job);
 
         job.task = Bukkit.getScheduler().runTaskTimer(plugin,
@@ -180,9 +184,8 @@ public final class ReactionManager {
             cleanup(job, "total block cap reached");
             return;
         }
-        RelicPattern pattern = job.definition.pattern();
         Set<BlockPosition> candidates = ReactionPlanner.regionBoundedWave(job.frontier, job.visited, job.region,
-                ReactionPlanner.adjacencyFor(pattern));
+                job.adjacency);
         job.visited.addAll(candidates);
         ItemStack tool = player.getInventory().getItemInMainHand();
         List<BlockPosition> eligible = new ArrayList<>(candidates.size());
