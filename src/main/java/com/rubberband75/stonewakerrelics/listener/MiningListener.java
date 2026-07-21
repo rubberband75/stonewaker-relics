@@ -51,14 +51,14 @@ public final class MiningListener implements Listener {
         if (!s.isWorldEnabled(player.getWorld().getName())) {
             return;
         }
-        if (manager.hasActiveJob(player.getUniqueId())) {
-            return;
-        }
         if (!player.hasPermission("stonewaker.use")) {
             return;
         }
         Optional<RelicDefinition> relic = relicFactory.parse(player.getInventory().getItemInOffHand());
         if (relic.isEmpty()) {
+            return;
+        }
+        if (!manager.canStart(player, relic.get())) {
             return;
         }
         if (!eligibility.isToolAllowed(player.getInventory().getItemInMainHand())) {

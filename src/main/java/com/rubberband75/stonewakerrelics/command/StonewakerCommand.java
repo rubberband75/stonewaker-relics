@@ -132,11 +132,13 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             player.sendMessage(Component.text("No permission.", NamedTextColor.RED));
             return;
         }
-        boolean cancelled = plugin.reactionManager()
+        int cancelled = plugin.reactionManager()
                 .cancelFor(player.getUniqueId(), "cancelled by command");
-        player.sendMessage(cancelled
-                ? Component.text("Reaction cancelled.", NamedTextColor.YELLOW)
-                : Component.text("No active reaction.", NamedTextColor.GRAY));
+        player.sendMessage(switch (cancelled) {
+            case 0 -> Component.text("No active reaction.", NamedTextColor.GRAY);
+            case 1 -> Component.text("Reaction cancelled.", NamedTextColor.YELLOW);
+            default -> Component.text(cancelled + " reactions cancelled.", NamedTextColor.YELLOW);
+        });
     }
 
     private void handleVertical(CommandSender sender, String[] args) {

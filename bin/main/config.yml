@@ -1,0 +1,75 @@
+activation:
+  # false (default): sneaking bypasses/cancels the relic, must stand normally to trigger it.
+  # true: the opposite — sneaking is required to trigger the relic, standing normally
+  # is a plain single-block break.
+  must-sneak: false
+  game-modes:
+    SURVIVAL: true
+    CREATIVE: true
+    ADVENTURE: false
+    SPECTATOR: false
+  worlds:
+    default: true
+    overrides: {}
+      # example_disabled_world: false
+
+reaction:
+  initial-preview-delay-ticks: 1
+  wave-delay-ticks: 3
+  ring-delay-ticks: 1
+  max-rings-per-wave: 8
+  # Excavate is the largest relic at 18 blocks (including the one mined);
+  # this is a safety ceiling, not a balance lever.
+  max-blocks-per-reaction: 32
+  max-blocks-per-tick-per-reaction: 48
+  max-blocks-per-tick-global: 96
+  # How many reactions the same player can have running at once (e.g. digging a
+  # two-wide staircase by starting one on each side). Each concurrent reaction
+  # still needs its own unconsumed relic in the stack — starting a 2nd reaction
+  # while 1 is already running requires at least 2 relics in the offhand, a 3rd
+  # requires 3, and so on; relics are still only actually consumed when each
+  # reaction ends. All of a player's reactions share their one main hand, so a
+  # tool breaking (or pressing F) stops every one of that player's reactions at
+  # once, each wherever it individually got to. Set to 1 to restore the old
+  # one-reaction-at-a-time behavior.
+  max-concurrent-reactions: 4
+
+preview:
+  enabled: true
+  viewer-radius: 32.0
+  max-preview-blocks-per-viewer: 128
+  play-sound: true
+
+ui:
+  bossbar-enabled: true
+
+tools:
+  enabled-categories:
+    - PICKAXE
+    - SHOVEL
+    - AXE
+    - HOE
+  # A secondary block only breaks if the tool in the player's main hand at that
+  # moment could actually harvest it normally (e.g. a wooden pickaxe can't break
+  # obsidian) — checked live per block, so switching tools mid-reaction changes
+  # what can break from that point on, same as it always could for drops/durability.
+  need-correct-tool: true
+
+safety:
+  protect-containers: true
+  protect-block-entities: true
+  unbounded-material-denylist:
+    - BEDROCK
+    - BARRIER
+    - END_PORTAL
+    - END_PORTAL_FRAME
+    - NETHER_PORTAL
+    - COMMAND_BLOCK
+    - CHAIN_COMMAND_BLOCK
+    - REPEATING_COMMAND_BLOCK
+    - STRUCTURE_BLOCK
+    - JIGSAW
+    - SPAWNER
+
+debug:
+  enabled: false

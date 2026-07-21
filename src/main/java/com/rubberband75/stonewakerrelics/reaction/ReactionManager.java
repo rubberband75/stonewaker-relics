@@ -39,7 +39,16 @@ public final class ReactionManager {
     private final ReactionPreview preview;
     private final ReactionBossBar bossBars;
 
-    private final Map<UUID, ReactionJob> activeJobs = new HashMap<>();
+    /**
+     * Every player's concurrently-running jobs. A relic isn't reserved by
+     * tagging the physical item (relics in one stack must share identical
+     * ItemMeta to stack at all, so per-item "spent" state would immediately
+     * split the stack) — instead, "how many relics are spoken for" is simply
+     * how many of a player's entries here share that relic's definition; see
+     * {@link #canStart}. Actual consumption still happens once per job, in
+     * {@link #cleanup}, exactly as it always has.
+     */
+    private final Map<UUID, List<ReactionJob>> activeJobs = new HashMap<>();
     private final Set<UUID> generatedBreakPlayers = new HashSet<>();
 
     private int budgetTick = -1;
@@ -60,8 +69,20 @@ public final class ReactionManager {
         return generatedBreakPlayers.contains(playerId);
     }
 
-    public boolean hasActiveJob(UUID playerId) {
-        return activeJobs.containsKey(playerId);
+    /**
+     * Whether {@code player} can start another reaction with {@code definition}
+     * right now: fewer than {@code max-concurrent-reactions} already running,
+     * and at least one relic in the offhand stack not already claimed by one
+     * of the player's own in-progress reactions (see {@link #activeJobs}).
+     */
+    public boolean canStart(Player player, RelicDefinition definition) {
+        List<ReactionJob> jobs = activeJobs.getOrDefault(player.getUniqueId(), List.of());
+        if (jobs.size() >= settings.get().maxConcurrentReactions) {
+            return false;
+        }
+        long reserved = jobs.stream().filter(job -> job.definition.equals(definition)).count();
+        int available = player.getInventory().getItemInOffHand().getAmount();
+        return reserved < available;
     }
 
     /**
@@ -94,7 +115,7 @@ public final class ReactionManager {
 
         ReactionJob job = new ReactionJob(player.getUniqueId(), player.getWorld().getUID(),
                 origin, originBlock.getType(), direction, region, definition, totalWaves, planned);
-        activeJobs.put(player.getUniqueId(), job);
+        activeJobs.computeIfAbsent(player.getUniqueId(), k -> new ArrayList<>()).add(job);
 
         job.task = Bukkit.getScheduler().runTaskTimer(plugin,
                 () -> tick(job), s.initialPreviewDelayTicks, 1L);
@@ -278,7 +299,7 @@ public final class ReactionManager {
             bossBars.update(job);
         }
         if (hadTool && player.getInventory().getItemInMainHand().getType().isAir()) {
-            cleanup(job, "tool broke");
+            cancelFor(job.playerId, "tool broke");
         }
         return 1;
     }
@@ -300,30 +321,39 @@ public final class ReactionManager {
         return Math.min(0.9f, (elapsedTicks + 1.0f) / (waveDelayTicks + 1.0f));
     }
 
+    /**
+     * All of a player's reactions share the same one main hand, so a tool
+     * breaking ends every reaction that player has running, not just
+     * whichever one happened to be mid-break when it happened.
+     */
     public void onToolBreak(Player player, ItemStack brokenItem) {
-        ReactionJob job = activeJobs.get(player.getUniqueId());
-        if (job == null || brokenItem == null) {
+        if (brokenItem == null) {
             return;
         }
         for (ToolCategory category : settings.get().enabledToolCategories) {
             if (category.matches(brokenItem.getType())) {
-                cleanup(job, "tool broke");
+                cancelFor(player.getUniqueId(), "tool broke");
                 return;
             }
         }
     }
 
-    public boolean cancelFor(UUID playerId, String reason) {
-        ReactionJob job = activeJobs.get(playerId);
-        if (job == null) {
-            return false;
+    /** Cancels every active reaction for {@code playerId}. Returns how many were cancelled. */
+    public int cancelFor(UUID playerId, String reason) {
+        List<ReactionJob> jobs = activeJobs.get(playerId);
+        if (jobs == null || jobs.isEmpty()) {
+            return 0;
         }
-        cleanup(job, reason);
-        return true;
+        List<ReactionJob> snapshot = List.copyOf(jobs);
+        for (ReactionJob job : snapshot) {
+            cleanup(job, reason);
+        }
+        return snapshot.size();
     }
 
     public void cancelAll(String reason) {
-        for (ReactionJob job : List.copyOf(activeJobs.values())) {
+        List<ReactionJob> jobs = activeJobs.values().stream().flatMap(List::stream).toList();
+        for (ReactionJob job : jobs) {
             cleanup(job, reason);
         }
     }
@@ -346,7 +376,13 @@ public final class ReactionManager {
             job.overlayIds.clear();
         }
         bossBars.hide(job);
-        activeJobs.remove(job.playerId, job);
+        List<ReactionJob> jobs = activeJobs.get(job.playerId);
+        if (jobs != null) {
+            jobs.remove(job);
+            if (jobs.isEmpty()) {
+                activeJobs.remove(job.playerId);
+            }
+        }
         debug(job, "ended: " + reason + " (" + job.blocksBroken + " blocks, "
                 + job.wavesCompleted + " waves)");
     }

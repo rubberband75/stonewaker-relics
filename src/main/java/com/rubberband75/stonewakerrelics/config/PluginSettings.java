@@ -28,6 +28,7 @@ public final class PluginSettings {
     public final int maxBlocksPerReaction;
     public final int maxBlocksPerTickPerReaction;
     public final int maxBlocksPerTickGlobal;
+    public final int maxConcurrentReactions;
 
     public final boolean previewEnabled;
     public final double viewerRadius;
@@ -72,6 +73,7 @@ public final class PluginSettings {
         this.maxBlocksPerReaction = clamp(c.getInt("reaction.max-blocks-per-reaction", 32), 1, 4096);
         this.maxBlocksPerTickPerReaction = clamp(c.getInt("reaction.max-blocks-per-tick-per-reaction", 48), 1, 512);
         this.maxBlocksPerTickGlobal = clamp(c.getInt("reaction.max-blocks-per-tick-global", 96), 1, 1024);
+        this.maxConcurrentReactions = clamp(c.getInt("reaction.max-concurrent-reactions", 4), 1, 16);
 
         this.previewEnabled = c.getBoolean("preview.enabled", true);
         this.viewerRadius = clamp(c.getDouble("preview.viewer-radius", 32.0), 4.0, 64.0);

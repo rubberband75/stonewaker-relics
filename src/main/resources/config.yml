@@ -23,6 +23,16 @@ reaction:
   max-blocks-per-reaction: 32
   max-blocks-per-tick-per-reaction: 48
   max-blocks-per-tick-global: 96
+  # How many reactions the same player can have running at once (e.g. digging a
+  # two-wide staircase by starting one on each side). Each concurrent reaction
+  # still needs its own unconsumed relic in the stack — starting a 2nd reaction
+  # while 1 is already running requires at least 2 relics in the offhand, a 3rd
+  # requires 3, and so on; relics are still only actually consumed when each
+  # reaction ends. All of a player's reactions share their one main hand, so a
+  # tool breaking (or pressing F) stops every one of that player's reactions at
+  # once, each wherever it individually got to. Set to 1 to restore the old
+  # one-reaction-at-a-time behavior.
+  max-concurrent-reactions: 4
 
 preview:
   enabled: true

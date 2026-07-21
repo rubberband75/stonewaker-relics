@@ -122,8 +122,19 @@ without colliding.
   By default (`false`) sneaking *bypasses* the relic, so sneak-mining always breaks just one
   block; set it `true` to flip this so sneaking is *required* to trigger the relic instead, and
   standing normally just breaks one block.
+- **Multiple reactions can run at once** — e.g. start a Tunnel on each side of a two-wide
+  staircase. They tick and break independently, interlacing tick by tick rather than running one
+  at a time to completion. Each concurrent reaction still needs its own unreserved relic in the
+  stack: with 1 reaction already running, starting a 2nd needs at least 2 relics in the offhand, a
+  3rd needs 3, and so on — nothing is consumed early, relics are still only spent when each
+  individual reaction ends, same as always. `reaction.max-concurrent-reactions` caps how many a
+  single player can have going at once (default 4); set it to `1` to restore the original
+  one-at-a-time behavior.
 - Switching your main-hand item mid-reaction does *not* stop the reaction — but your tool
-  breaking does. Moving the relic out of your offhand (press **F**) cancels instantly.
+  breaking does, and since **all of your active reactions share your one main hand**, a tool
+  breaking (or pressing **F** to swap it out of your offhand) stops every reaction you currently
+  have running at once, not just one — each wherever it individually got to. `/stonewaker cancel`
+  does the same: it cancels all of your active reactions, not a single one.
 - **Relics are one-time use**: one relic is consumed the moment the reaction ends, whether it
   finished naturally or was cut short (cancelled, tool broke, player disconnected, etc.). It
   checks the offhand first, but pressing **F** to swap hands mid-reaction doesn't spare it —
@@ -164,9 +175,9 @@ needs a player inventory. A selector matching several players gives each of them
 See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights:
 
 - `activation` — sneak gate (`must-sneak`), per-game-mode and per-world toggles
-- `reaction` — wave/ring tick delays and total/per-tick block budgets (per reaction and global);
-  since every relic's shape is now fixed, `max-blocks-per-reaction` is a safety ceiling, not a
-  balance lever
+- `reaction` — wave/ring tick delays, total/per-tick block budgets (per reaction and global), and
+  `max-concurrent-reactions` (how many reactions one player can run at once); since every relic's
+  shape is now fixed, `max-blocks-per-reaction` is a safety ceiling, not a balance lever
 - `preview` — crack-preview radius, per-viewer packet cap, sound
 - `ui` — boss bar
 - `tools` — which tool categories activate a relic, and whether secondary blocks require the
