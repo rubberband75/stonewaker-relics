@@ -76,7 +76,7 @@ public final class ReactionManager {
             direction = fallbackDirection;
         }
         boolean horizontalOnly = pattern == RelicPattern.TUNNEL || pattern == RelicPattern.STAIRS
-                || pattern == RelicPattern.STAIRS_UP;
+                || pattern == RelicPattern.STAIRS_UP || pattern == RelicPattern.LEVEL;
         if (horizontalOnly && direction.y() != 0) {
             // The hit face was the top or bottom of the block (e.g. the crosshair
             // grazed the exposed top edge of a block sticking out of the wall) —
@@ -118,6 +118,14 @@ public final class ReactionManager {
             // overestimate here is free, since the reaction stops itself via
             // "frontier exhausted" once the region is actually carved out.
             totalWaves = 3 * (lineDepth + 1);
+        } else if (pattern == RelicPattern.LEVEL) {
+            int forward = RelicDefinition.levelForward(effectiveDepth);
+            int side = RelicDefinition.levelSide(effectiveDepth);
+            region = ReactionPlanner.levelRegion(origin, direction, forward, side);
+            // Exact, not generous: a plain axis-aligned box is fully connected by
+            // face adjacency, so the farthest cell is exactly forward+side+1 hops
+            // away (Manhattan distance) — no diagonal shear to complicate it.
+            totalWaves = forward + side + 1;
         } else if (pattern == RelicPattern.BORE) {
             totalWaves = lineDepth;
         } else {
@@ -199,7 +207,7 @@ public final class ReactionManager {
         }
         RelicPattern pattern = job.definition.pattern();
         Set<BlockPosition> candidates;
-        if (pattern == RelicPattern.TUNNEL) {
+        if (pattern == RelicPattern.TUNNEL || pattern == RelicPattern.LEVEL) {
             candidates = ReactionPlanner.regionBoundedWave(job.frontier, job.visited, job.region,
                     ReactionPlanner.FAULT_OFFSETS);
         } else if (pattern == RelicPattern.STAIRS || pattern == RelicPattern.STAIRS_UP) {

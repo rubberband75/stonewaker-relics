@@ -69,7 +69,8 @@ public final class MiningListener implements Listener {
         BlockFace hitFace = rayTraceHitFace(player, block);
         RelicPattern pattern = relic.get().pattern();
         boolean needsRealHitFace = pattern == RelicPattern.BORE || pattern == RelicPattern.TUNNEL
-                || pattern == RelicPattern.STAIRS || pattern == RelicPattern.STAIRS_UP;
+                || pattern == RelicPattern.STAIRS || pattern == RelicPattern.STAIRS_UP
+                || pattern == RelicPattern.LEVEL;
         if (hitFace == null && needsRealHitFace) {
             return;
         }

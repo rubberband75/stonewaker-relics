@@ -33,6 +33,21 @@ class RelicDefinitionTest {
     }
 
     @Test
+    void levelDimensionsMatchTheSpecifiedTable() {
+        assertEquals(1, RelicDefinition.levelForward(1));
+        assertEquals(1, RelicDefinition.levelSide(1));
+        assertEquals(2, RelicDefinition.levelForward(2));
+        assertEquals(1, RelicDefinition.levelSide(2));
+        assertEquals(3, RelicDefinition.levelForward(3));
+        assertEquals(2, RelicDefinition.levelSide(3));
+
+        RelicDefinition level = new RelicDefinition(RelicPattern.LEVEL, RelicAttunement.ATTUNED, 1);
+        assertEquals(11, level.theoreticalSecondaryBlocks(1, 4));
+        assertEquals(17, level.theoreticalSecondaryBlocks(2, 4));
+        assertEquals(39, level.theoreticalSecondaryBlocks(3, 4));
+    }
+
+    @Test
     void invalidDepthIsRejected() {
         assertThrows(IllegalArgumentException.class,
                 () -> new RelicDefinition(RelicPattern.BORE, RelicAttunement.ATTUNED, 0));

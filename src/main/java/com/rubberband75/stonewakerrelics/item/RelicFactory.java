@@ -95,6 +95,7 @@ public final class RelicFactory {
             case TUNNEL -> Material.MINER_POTTERY_SHERD;
             case STAIRS -> DEFAULT_MATERIAL;
             case STAIRS_UP -> DEFAULT_MATERIAL;
+            case LEVEL -> DEFAULT_MATERIAL;
             case FAULT -> Material.NETHER_STAR;
             case SHATTER -> Material.QUARTZ;
         };

@@ -129,6 +129,28 @@ class ReactionPlannerTest {
     }
 
     @Test
+    void levelRegionIsATwoTallBoxForwardAndToBothSides() {
+        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1);
+        assertEquals(Set.of(
+                new BlockPosition(0, 0, -1), new BlockPosition(0, 1, -1),
+                new BlockPosition(0, 0, 0), new BlockPosition(0, 1, 0),
+                new BlockPosition(0, 0, 1), new BlockPosition(0, 1, 1),
+                new BlockPosition(1, 0, -1), new BlockPosition(1, 1, -1),
+                new BlockPosition(1, 0, 0), new BlockPosition(1, 1, 0),
+                new BlockPosition(1, 0, 1), new BlockPosition(1, 1, 1)),
+                region);
+    }
+
+    @Test
+    void levelRegionWaveStaysWithinTheBoxAndReachesForwardAndBothSides() {
+        Set<BlockPosition> region = ReactionPlanner.levelRegion(ORIGIN, DIR_X, 1, 1);
+        Set<BlockPosition> wave = ReactionPlanner.regionBoundedWave(List.of(ORIGIN),
+                new HashSet<>(Set.of(ORIGIN)), region, ReactionPlanner.FAULT_OFFSETS);
+        assertEquals(Set.of(new BlockPosition(1, 0, 0), new BlockPosition(0, 1, 0),
+                new BlockPosition(0, 0, 1), new BlockPosition(0, 0, -1)), wave);
+    }
+
+    @Test
     void tunnelRegionIsTheCoreLinePlusItsCompanionRow() {
         BlockPosition companionOffset = new BlockPosition(0, 1, 0);
         Set<BlockPosition> region = ReactionPlanner.tunnelRegion(ORIGIN, DIR_X, companionOffset, 3);

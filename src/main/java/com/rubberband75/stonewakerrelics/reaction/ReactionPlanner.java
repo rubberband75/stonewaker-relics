@@ -98,6 +98,28 @@ public final class ReactionPlanner {
     }
 
     /**
+     * Level's legal footprint: a two-tall, {@code (2*side+1)}-wide,
+     * {@code (forward+1)}-long room — {@code forward} columns ahead of
+     * {@code origin} in {@code direction}, plus {@code side} columns to each
+     * side along the perpendicular horizontal axis. A plain axis-aligned box,
+     * so unlike Tunnel/Stairs it's fully connected by face adjacency alone —
+     * every cell is reachable from every other cell within the box.
+     */
+    public static Set<BlockPosition> levelRegion(BlockPosition origin, BlockPosition direction,
+            int forward, int side) {
+        BlockPosition perp = new BlockPosition(-direction.z(), 0, direction.x());
+        LinkedHashSet<BlockPosition> region = new LinkedHashSet<>();
+        for (int f = 0; f <= forward; f++) {
+            for (int p = -side; p <= side; p++) {
+                BlockPosition column = origin.offset(direction.scale(f)).offset(perp.scale(p));
+                region.add(column);
+                region.add(column.offset(UP));
+            }
+        }
+        return region;
+    }
+
+    /**
      * Tunnel's legal footprint: a two-cell-wide, {@code depth}-long ladder —
      * one cell of the mining line at each step, plus its companion cell one
      * unit over. Computed once at cast time; every wave's candidates are

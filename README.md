@@ -18,6 +18,7 @@ Every relic combines a **pattern**, an **attunement**, and a **depth** (e.g.
 | **Tunnel** | Like Bore, but 2 blocks tall so you can walk through it | 24 (2 × Bore's total) |
 | **Stairs** | Like Tunnel, but 3 blocks tall and each step shifts one block down | 38 (3 × Bore's total + 2) |
 | **Stairs Up** | Same as Stairs, but each step shifts one block up | 38 (3 × Bore's total + 2) |
+| **Level** | A 2-tall room forward and to both sides of the mined block | 39 (Level III: 3 forward, 2 each side) |
 | **Fault** | The six orthogonally adjacent blocks, per wave | 62 |
 | **Shatter** | All 26 touching blocks, per wave | 342 |
 
@@ -34,14 +35,15 @@ effective depth, total blocks, and blocks broken per tick.
 - Every secondary block is broken **as if you mined it**: Fortune, Silk Touch, Unbreaking,
   durability, drops, and XP all behave vanilla, and other plugins' protection checks run
   for every block.
-- **Tunnel and both Stairs** always mine horizontally, never up or down. All three require a
-  raytraced hit face like Bore; if that face is the top or bottom of a block (e.g. the
-  crosshair grazes the exposed top edge of a block that protrudes from the wall), the mining
-  direction is taken from the player's look yaw instead of that face. At cast time each fixes
-  its whole footprint — Tunnel a two-cell-wide ladder, Stairs a three-cell-tall column shifting
-  one block down (or, for Stairs Up, one block up) each step — then spreads through that shape
-  by adjacency, the same rule Fault (Tunnel) or Shatter (Stairs) uses. Stairs uses Shatter's
-  26-neighbor adjacency rather than Fault's 6-neighbor one because its columns shear
+- **Tunnel, both Stairs, and Level** always mine horizontally, never up or down. All four
+  require a raytraced hit face like Bore; if that face is the top or bottom of a block (e.g.
+  the crosshair grazes the exposed top edge of a block that protrudes from the wall), the
+  mining direction is taken from the player's look yaw instead of that face. At cast time each
+  fixes its whole footprint — Tunnel a two-cell-wide ladder, Stairs a three-cell-tall column
+  shifting one block down (or, for Stairs Up, one block up) each step, Level a two-tall box
+  extending forward and to both sides — then spreads through that shape by adjacency. Tunnel
+  and Level use Fault's 6-neighbor (face) adjacency, since both are simple, fully-connected
+  shapes; Stairs uses Shatter's 26-neighbor adjacency instead, because its columns shear
   diagonally: a column's cells are edge-adjacent, not face-adjacent, to the next column's
   cells, so face-only adjacency would need extra bridge hops to cross columns at all. A cell
   that can't break yet (e.g. it's already open air, or a block a few steps in that hasn't been
@@ -64,6 +66,10 @@ effective depth, total blocks, and blocks broken per tick.
 - **Stairs Up** always starts at the bottom of column 0, regardless of which face was hit —
   ascending is "build a ramp up from where I'm mining," so the mined block is always the floor
   of that ramp, opening two blocks upward from there.
+- **Level** breaks the block above the mined one first, then carves a flat, 2-tall room
+  extending forward and symmetrically to both sides of that column. Forward/side reach scales
+  with depth: I is 1 forward / 1 each side, II is 2 forward / 1 each side, III is 3 forward /
+  2 each side.
 - **Shatter is probabilistic**: each candidate block breaks with a configurable chance
   (default 90%) that decays each wave (default ×0.75), so blasts leave jagged, organic
   cavities instead of hollowing out a perfect cube. Skipped blocks are never retried.
@@ -77,7 +83,7 @@ effective depth, total blocks, and blocks broken per tick.
 ## Commands and permissions
 
 ```
-/stonewaker give <player> <bore|tunnel|stairs|stairs_up|fault|shatter> <attuned|unbounded> <depth> [amount]
+/stonewaker give <player> <bore|tunnel|stairs|stairs_up|level|fault|shatter> <attuned|unbounded> <depth> [amount]
 /stonewaker cancel
 /stonewaker reload
 /stonewaker debug <on|off>
