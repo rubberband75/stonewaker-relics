@@ -27,15 +27,16 @@ sherd you dig up never gets mistaken for one, and a relic could in principle be 
 Decorated Pot recipe like any reused vanilla material could feed into some unrelated recipe). The
 name color matches its boss-bar color during a reaction.
 
-**Ascend and Descend also bridge gaps.** Instead of mining with a tool, place one of the blocks
-listed in `bridging.allowed-blocks` (default: Dirt, Cobblestone, Cobbled Deepslate) against a wall
-or ledge while holding an Ascend or Descend relic in the offhand, and the reaction keeps placing a
-staircase of that same material outward from there — climbing for Ascend, sinking for Descend,
-per that relic's own `y-offset` — useful for crossing a gap when a chain runs out of rock to carve
-through. It uses the same `patterns.ascend`/`patterns.descend` width/depth/y-offset as mining does
-(`height` doesn't apply — a bridge is just the floor you walk on). See
-[Shape configuration](#shape-configuration) below for the general shape model, and Behavior notes
-for how it decides when to stop.
+**Ascend and Descend can also bridge gaps**, off by default (`bridging.enabled: false`). When
+enabled, instead of mining with a tool, place one of the blocks listed in `bridging.allowed-blocks`
+(default: Dirt, Cobblestone, Cobbled Deepslate) against a wall or ledge while holding an Ascend or
+Descend relic in the offhand, and the reaction keeps placing a staircase of that same material
+outward from there — climbing for Ascend, sinking for Descend, per that relic's own `y-offset` —
+useful for crossing a gap when a chain runs out of rock to carve through. It uses the same
+`patterns.ascend`/`patterns.descend` width/depth/y-offset as mining does (`height` doesn't apply —
+a bridge is just the floor you walk on). There's no permission for this — `bridging.enabled` is a
+single server-wide switch, not per-player. See [Shape configuration](#shape-configuration) below
+for the general shape model, and Behavior notes for how it decides when to stop.
 
 ## Shape configuration
 
@@ -195,6 +196,11 @@ without colliding.
   and container/block-entity protection in `config.yml`. See `.context/RELICS.md` for balance notes.
 - Containers, spawners, and other block entities are protected by default; denylisted
   blocks (bedrock, portals, command blocks, ...) never break.
+- **`safety.protect-liquid-neighbors`** (default `true`) skips a block, in any pattern, if a liquid
+  *source* block (not flowing/falling liquid) sits next to it or directly above it — the two spots
+  a source could flow into once that block opens up. Stops a chain reaction from accidentally
+  draining a lava lake or water source into the tunnel. Set to `false` to restore the old
+  behavior, where a relic breaks straight through regardless of what's next to it.
 
 ## Commands and permissions
 
@@ -234,8 +240,10 @@ See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights
 - `ui` — boss bar
 - `tools` — which tool categories activate (and keep alive) a relic reaction, and whether
   secondary blocks require the correct tool tier to break (`need-correct-tool`)
-- `bridging` — which blocks Ascend/Descend's bridging mode may place (`allowed-blocks`)
-- `safety` — container/block-entity protection and the material denylist
+- `bridging` — whether Ascend/Descend's bridging mode is available at all (`enabled`, default
+  `false`) and which blocks it may place (`allowed-blocks`)
+- `safety` — container/block-entity protection, liquid-source-neighbor protection, and the
+  material denylist
 
 All values are validated and clamped on load; a bad config cannot produce an unbounded
 reaction.

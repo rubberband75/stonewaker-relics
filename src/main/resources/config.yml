@@ -86,14 +86,17 @@ tools:
   need-correct-tool: true
 
 bridging:
-  # Ascend and Descend also activate by placing one of these blocks (against a
-  # wall, over a gap) while holding the relic in the offhand, instead of mining
-  # with a tool — it then keeps placing a staircase outward (up for Ascend, down
-  # for Descend, per that relic's own y-offset) using the same relic's
-  # width/depth/y-offset from `patterns.ascend`/`patterns.descend` above
-  # (`height` doesn't apply; a bridge is just the floor you walk on, not a
-  # carved cavity). Stops when the held stack runs out, you switch to something
-  # not on this list, or the next step is already solid ground.
+  # Off by default. When true, Ascend and Descend also activate by placing one
+  # of the blocks below (against a wall, over a gap) while holding the relic in
+  # the offhand, instead of mining with a tool — it then keeps placing a
+  # staircase outward (up for Ascend, down for Descend, per that relic's own
+  # y-offset) using the same relic's width/depth/y-offset from
+  # `patterns.ascend`/`patterns.descend` above (`height` doesn't apply; a
+  # bridge is just the floor you walk on, not a carved cavity). Stops when the
+  # held stack runs out, you switch to something not on the list below, or the
+  # next step is already solid ground. Server-only: there's no permission for
+  # this, it's a global on/off switch.
+  enabled: false
   allowed-blocks:
     - DIRT
     - COBBLESTONE
@@ -102,6 +105,12 @@ bridging:
 safety:
   protect-containers: true
   protect-block-entities: true
+  # A block next to (any horizontal neighbor) or directly underneath a liquid
+  # source block won't break during any pattern, so a chain reaction can't
+  # accidentally open a path for a lava lake or water source to spill into the
+  # tunnel. Only applies to source blocks, not flowing/falling liquid, since a
+  # source is what actually keeps supplying more once the neighbor opens up.
+  protect-liquid-neighbors: true
   unbounded-material-denylist:
     - BEDROCK
     - BARRIER

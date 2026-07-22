@@ -5,13 +5,24 @@ import java.util.function.Supplier;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Container;
 import org.bukkit.block.TileState;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Levelled;
 import org.bukkit.inventory.ItemStack;
 
 public final class BlockEligibilityService {
+
+    /**
+     * Where a liquid source could flow in from once {@code block} opens up:
+     * any horizontal neighbor, or straight above (liquids don't flow upward,
+     * so the block below is deliberately not checked). See {@link #isEligible}.
+     */
+    private static final BlockFace[] LIQUID_CHECK_FACES = {
+            BlockFace.UP, BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST
+    };
 
     private final Supplier<PluginSettings> settings;
 
@@ -73,7 +84,30 @@ public final class BlockEligibilityService {
                 return false;
             }
         }
+        if (s.protectLiquidNeighbors && isNextToOrUnderneathLiquidSource(block)) {
+            return false;
+        }
         return true;
+    }
+
+    /**
+     * Whether a liquid source (not merely flowing/falling liquid) sits next to
+     * {@code block} or directly above it — either position a source could flow
+     * into once {@code block} is removed. A flowing/falling liquid isn't itself
+     * a persistent supply, so only the source matters here.
+     */
+    private static boolean isNextToOrUnderneathLiquidSource(Block block) {
+        for (BlockFace face : LIQUID_CHECK_FACES) {
+            Block neighbor = block.getRelative(face);
+            if (neighbor.isLiquid() && isLiquidSource(neighbor)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isLiquidSource(Block liquidBlock) {
+        return liquidBlock.getBlockData() instanceof Levelled levelled && levelled.getLevel() == 0;
     }
 
     /** Whether {@code item} is on the allowlist of materials a bridge reaction may place. */

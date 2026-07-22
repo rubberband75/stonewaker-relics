@@ -44,7 +44,9 @@ public final class PluginSettings {
 
     public final boolean protectContainers;
     public final boolean protectBlockEntities;
+    public final boolean protectLiquidNeighbors;
     public final Set<Material> unboundedMaterialDenylist;
+    public final boolean bridgingEnabled;
     public final Set<Material> bridgingAllowedBlocks;
 
     public volatile boolean debug;
@@ -108,6 +110,7 @@ public final class PluginSettings {
 
         this.protectContainers = c.getBoolean("safety.protect-containers", true);
         this.protectBlockEntities = c.getBoolean("safety.protect-block-entities", true);
+        this.protectLiquidNeighbors = c.getBoolean("safety.protect-liquid-neighbors", true);
         Set<Material> denylist = EnumSet.noneOf(Material.class);
         for (String name : c.getStringList("safety.unbounded-material-denylist")) {
             Material material = Material.matchMaterial(name.trim());
@@ -118,6 +121,7 @@ public final class PluginSettings {
             }
         }
         this.unboundedMaterialDenylist = denylist;
+        this.bridgingEnabled = c.getBoolean("bridging.enabled", false);
         Set<Material> bridging = EnumSet.noneOf(Material.class);
         for (String name : c.getStringList("bridging.allowed-blocks")) {
             Material material = Material.matchMaterial(name.trim());

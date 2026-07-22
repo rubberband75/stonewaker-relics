@@ -21,7 +21,9 @@ import org.bukkit.event.block.BlockPlaceEvent;
  * relic in the offhand, and the reaction continues placing a staircase of that
  * material outward (and, per the relic's own {@code y-offset}, up or down)
  * from there. Mirrors {@link MiningListener}'s gate order and gesture exactly,
- * just off {@link BlockPlaceEvent} instead of a block break.
+ * just off {@link BlockPlaceEvent} instead of a block break. Gated server-wide
+ * by {@code bridging.enabled} (default {@code false}) — there's no permission
+ * for this feature, only the config toggle.
  */
 public final class BridgePlacementListener implements Listener {
 
@@ -45,6 +47,9 @@ public final class BridgePlacementListener implements Listener {
             return;
         }
         PluginSettings s = settings.get();
+        if (!s.bridgingEnabled) {
+            return;
+        }
         if (player.isSneaking() != s.mustSneak) {
             return;
         }
