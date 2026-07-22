@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -305,7 +306,9 @@ public final class ReactionManager {
             job.currentWaveSuccesses.add(pos);
             job.blocksBroken++;
             bossBars.update(job);
-            if (!job.relicConsumed) {
+            // Creative players never lose the blocks/items they interact with in
+            // vanilla; relics follow the same rule and are never consumed there.
+            if (!job.relicConsumed && player.getGameMode() != GameMode.CREATIVE) {
                 job.relicConsumed = true;
                 consumeRelic(job);
             }

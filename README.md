@@ -165,6 +165,9 @@ without colliding.
   on a spot that can't actually chain. Consumption checks the offhand first, falling back to the
   rest of the inventory (main hand included) if the relic's been moved by the time it's needed;
   only if it's gone entirely (dropped, given away) before then does nothing get consumed.
+- **Creative players never lose a relic**, same as vanilla creative mode never costs you the tool
+  or blocks involved in breaking something — the reaction still runs and still respects every other
+  rule (tool category, tool tier, budgets), only the consumption step is skipped.
 - A boss bar shows reaction progress; nearby players see the same crack previews.
 - **No attunement means no ore-safety net.** Every relic will happily chain through ores, rare
   blocks, or anything else adjacent to your tunnel — the only backstops are the `safety` denylist
