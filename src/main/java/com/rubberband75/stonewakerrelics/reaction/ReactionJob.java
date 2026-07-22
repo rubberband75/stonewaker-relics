@@ -24,6 +24,12 @@ public final class ReactionJob {
         BREAK
     }
 
+    /** Whether a wave's blocks are removed (mining relics) or placed (bridging). */
+    public enum Mode {
+        MINE,
+        BRIDGE
+    }
+
     public final UUID playerId;
     public final UUID worldId;
     public final BlockPosition origin;
@@ -36,11 +42,18 @@ public final class ReactionJob {
     public final RelicDefinition definition;
     public final int totalWaves;
     public final int plannedTotalBlocks;
+    public final Mode mode;
 
     public final Set<BlockPosition> visited = new HashSet<>();
     public final Set<BlockPosition> currentWaveSuccesses = new LinkedHashSet<>();
     public final Map<BlockPosition, Integer> overlayIds = new HashMap<>();
     public final Set<UUID> viewers = new HashSet<>();
+    /**
+     * Bridge blocks only: ticks elapsed since each position was placed, counting
+     * up toward {@code waveDelayTicks} while its crack overlay heals back down to
+     * clean — see {@code ReactionManager.advanceFades}. Always empty for MINE jobs.
+     */
+    public final Map<BlockPosition, Integer> fadeTicksElapsed = new HashMap<>();
 
     public Phase phase = Phase.VERIFY_ORIGIN;
     public List<BlockPosition> frontier = new ArrayList<>();
@@ -60,7 +73,7 @@ public final class ReactionJob {
 
     public ReactionJob(UUID playerId, UUID worldId, BlockPosition origin, Material originMaterial,
             BlockPosition direction, Set<BlockPosition> region, List<BlockPosition> adjacency,
-            RelicDefinition definition, int totalWaves, int plannedTotalBlocks) {
+            RelicDefinition definition, int totalWaves, int plannedTotalBlocks, Mode mode) {
         this.playerId = playerId;
         this.worldId = worldId;
         this.origin = origin;
@@ -71,6 +84,7 @@ public final class ReactionJob {
         this.definition = definition;
         this.totalWaves = totalWaves;
         this.plannedTotalBlocks = plannedTotalBlocks;
+        this.mode = mode;
         this.visited.add(origin);
         this.frontier.add(origin);
     }

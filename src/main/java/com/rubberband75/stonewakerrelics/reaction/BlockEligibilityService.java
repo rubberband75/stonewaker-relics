@@ -75,4 +75,35 @@ public final class BlockEligibilityService {
         }
         return true;
     }
+
+    /** Whether {@code item} is on the allowlist of materials a bridge reaction may place. */
+    public boolean isMaterialAllowed(ItemStack item) {
+        if (item == null || item.getType().isAir()) {
+            return false;
+        }
+        return settings.get().bridgingAllowedBlocks.contains(item.getType());
+    }
+
+    /**
+     * Whether a bridge reaction may place {@code material} at {@code pos} right
+     * now. Mirrors {@link #isEligible}'s bounds/chunk-loaded checks, but for
+     * placing into empty space rather than breaking something solid: the target
+     * must be air (not water, grass, or any other vanilla-replaceable block —
+     * v1 keeps this strict) and {@code material} must be allowlisted. A
+     * position that's already solid isn't a failure so much as a natural stop:
+     * the bridge reconnected with existing ground.
+     */
+    public boolean isPlaceable(World world, BlockPosition pos, ItemStack material) {
+        if (!isMaterialAllowed(material)) {
+            return false;
+        }
+        if (!world.isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
+            return false;
+        }
+        if (pos.y() < world.getMinHeight() || pos.y() >= world.getMaxHeight()) {
+            return false;
+        }
+        Block block = world.getBlockAt(pos.x(), pos.y(), pos.z());
+        return block.getType().isAir();
+    }
 }

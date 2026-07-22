@@ -37,8 +37,8 @@ public enum RelicPattern {
     public String description() {
         return switch (this) {
             case TUNNEL -> "Digs a narrow tunnel through stone.";
-            case ASCEND -> "Carves a staircase climbing upward.";
-            case DESCEND -> "Carves a staircase sinking downward.";
+            case ASCEND -> "Carves a staircase climbing upward, or bridges one with blocks in hand.";
+            case DESCEND -> "Carves a staircase sinking downward, or bridges one with blocks in hand.";
             case EXCAVATE -> "Clears a wide open chamber.";
         };
     }

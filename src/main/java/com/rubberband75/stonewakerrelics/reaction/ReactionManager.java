@@ -12,6 +12,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -25,7 +26,10 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
 import org.bukkit.entity.Player;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -48,10 +52,12 @@ public final class ReactionManager {
      * split the stack) — instead, "how many relics are spoken for" is simply
      * how many of a player's entries here share that relic's definition; see
      * {@link #canStart}. Actual consumption happens once per job, the moment
-     * its first secondary block successfully breaks; see {@link #breakOne}.
+     * its first secondary block successfully breaks or places; see
+     * {@link #maybeConsumeRelic}.
      */
     private final Map<UUID, List<ReactionJob>> activeJobs = new HashMap<>();
     private final Set<UUID> generatedBreakPlayers = new HashSet<>();
+    private final Set<UUID> generatedPlacePlayers = new HashSet<>();
 
     private int budgetTick = -1;
     private int globalBrokenThisTick;
@@ -71,15 +77,20 @@ public final class ReactionManager {
         return generatedBreakPlayers.contains(playerId);
     }
 
+    /** Guards {@code BridgePlacementListener} against reacting to its own synthetic placements. */
+    public boolean isGeneratedPlacement(UUID playerId) {
+        return generatedPlacePlayers.contains(playerId);
+    }
+
     /**
      * Whether {@code player} can start another reaction with {@code definition}
      * right now: fewer than {@code max-concurrent-reactions} already running,
      * and at least one relic in the offhand stack not already claimed by one
      * of the player's own in-progress reactions (see {@link #activeJobs}).
      * Only jobs that haven't consumed their relic yet count as "reserved" —
-     * once a job's relic is actually consumed (see {@link #breakOne}), the
-     * offhand stack has already shrunk to reflect that, so counting it again
-     * here would double-charge the same relic.
+     * once a job's relic is actually consumed (see {@link #maybeConsumeRelic}),
+     * the offhand stack has already shrunk to reflect that, so counting it
+     * again here would double-charge the same relic.
      */
     public boolean canStart(Player player, RelicDefinition definition) {
         List<ReactionJob> jobs = activeJobs.getOrDefault(player.getUniqueId(), List.of());
@@ -125,12 +136,52 @@ public final class ReactionManager {
         int planned = Math.min(region.size(), s.maxBlocksPerReaction);
 
         ReactionJob job = new ReactionJob(player.getUniqueId(), player.getWorld().getUID(),
-                origin, originBlock.getType(), direction, region, adjacency, definition, totalWaves, planned);
+                origin, originBlock.getType(), direction, region, adjacency, definition, totalWaves, planned,
+                ReactionJob.Mode.MINE);
         activeJobs.computeIfAbsent(player.getUniqueId(), k -> new ArrayList<>()).add(job);
 
         job.task = Bukkit.getScheduler().runTaskTimer(plugin,
                 () -> tick(job), s.initialPreviewDelayTicks, 1L);
         debug(job, "started (" + definition.displayName() + ", waves=" + totalWaves
+                + ", planned=" + planned + ")");
+    }
+
+    /**
+     * Starts a bridge reaction: {@code originBlock} is a block the player just
+     * placed normally (against {@code placedAgainstFace}), and the job continues
+     * placing a staircase of the same material outward from there. Reuses the
+     * relic's configured {@code width}/{@code depth}/{@code y-offset} but forces
+     * {@code height} to 1 — a bridge is just the floor you walk on, not a carved
+     * cavity, so the mining-side height dimension doesn't apply here.
+     */
+    public void startBridge(Player player, RelicDefinition definition, Block originBlock, BlockFace placedAgainstFace) {
+        PluginSettings s = settings.get();
+
+        BlockFace outward = placedAgainstFace.getOppositeFace();
+        BlockPosition direction = new BlockPosition(outward.getModX(), outward.getModY(), outward.getModZ());
+        if (direction.y() != 0) {
+            // Placed on top of or underneath a block rather than against a side —
+            // that face carries no horizontal intent, same fallback mining uses.
+            Vector look = player.getLocation().getDirection();
+            direction = ReactionPlanner.horizontalDirectionFromLook(look.getX(), look.getZ());
+        }
+
+        BlockPosition origin = BlockPosition.of(originBlock);
+        PatternShape shape = s.shapeFor(definition.pattern());
+        PatternShape floorShape = new PatternShape(shape.width(), 1, shape.depth(), shape.yOffset());
+        Set<BlockPosition> region = ReactionPlanner.buildRegion(origin, direction, floorShape, 0);
+        List<BlockPosition> adjacency = ReactionPlanner.adjacencyFor(floorShape);
+        int totalWaves = region.size();
+        int planned = Math.min(region.size(), s.maxBlocksPerReaction);
+
+        ReactionJob job = new ReactionJob(player.getUniqueId(), player.getWorld().getUID(),
+                origin, originBlock.getType(), direction, region, adjacency, definition, totalWaves, planned,
+                ReactionJob.Mode.BRIDGE);
+        activeJobs.computeIfAbsent(player.getUniqueId(), k -> new ArrayList<>()).add(job);
+
+        job.task = Bukkit.getScheduler().runTaskTimer(plugin,
+                () -> tick(job), s.initialPreviewDelayTicks, 1L);
+        debug(job, "bridge started (" + definition.displayName() + ", waves=" + totalWaves
                 + ", planned=" + planned + ")");
     }
 
@@ -153,6 +204,7 @@ public final class ReactionManager {
             return;
         }
         World world = player.getWorld();
+        advanceFades(job, world);
         switch (job.phase) {
             case VERIFY_ORIGIN -> verifyOrigin(job, player, world);
             case PREVIEW -> tickPreview(job, world);
@@ -162,14 +214,19 @@ public final class ReactionManager {
 
     private void verifyOrigin(ReactionJob job, Player player, World world) {
         Block origin = job.origin.toBlock(world);
-        if (origin.getType() == job.originMaterial) {
-            cleanup(job, "origin block was not removed (synthetic or reverted break)");
+        boolean verified = job.mode == ReactionJob.Mode.BRIDGE
+                ? origin.getType() == job.originMaterial
+                : origin.getType() != job.originMaterial;
+        if (!verified) {
+            cleanup(job, job.mode == ReactionJob.Mode.BRIDGE
+                    ? "origin block was not placed (synthetic or reverted placement)"
+                    : "origin block was not removed (synthetic or reverted break)");
             return;
         }
-        // The origin block already broke via the vanilla event before this job
-        // existed; count it toward the job's total so the boss bar (and the
-        // "N total, including the originally broken block" figure in the
-        // relic's lore) share one consistent denominator.
+        // The origin block already broke or placed via the vanilla event before
+        // this job existed; count it toward the job's total so the boss bar (and
+        // the "N total" figure in the relic's lore) share one consistent
+        // denominator.
         job.blocksBroken++;
         bossBars.show(job, player);
         bossBars.update(job);
@@ -189,10 +246,14 @@ public final class ReactionManager {
         Set<BlockPosition> candidates = ReactionPlanner.regionBoundedWave(job.frontier, job.visited, job.region,
                 job.adjacency);
         job.visited.addAll(candidates);
-        ItemStack tool = player.getInventory().getItemInMainHand();
+        ItemStack mainHand = player.getInventory().getItemInMainHand();
+        boolean bridging = job.mode == ReactionJob.Mode.BRIDGE;
         List<BlockPosition> eligible = new ArrayList<>(candidates.size());
         for (BlockPosition pos : candidates) {
-            if (eligibility.isEligible(world, pos, tool)) {
+            boolean ok = bridging
+                    ? eligibility.isPlaceable(world, pos, mainHand)
+                    : eligibility.isEligible(world, pos, mainHand);
+            if (ok) {
                 eligible.add(pos);
             }
         }
@@ -235,8 +296,15 @@ public final class ReactionManager {
     private void tickPreview(ReactionJob job, World world) {
         PluginSettings s = settings.get();
         job.previewElapsed++;
-        preview.sendProgress(job, world, job.currentWaveAll,
-                previewProgress(job.previewElapsed, s.waveDelayTicks));
+        // Bridge blocks don't exist yet at this point, so there's nothing to
+        // crack a preview onto — they get their own crack-and-heal animation
+        // after being placed instead; see placeOne/advanceFades. The pacing
+        // (wave-delay-ticks pause before the ring loop starts) still applies
+        // to both modes equally.
+        if (job.mode == ReactionJob.Mode.MINE) {
+            preview.sendProgress(job, world, job.currentWaveAll,
+                    previewProgress(job.previewElapsed, s.waveDelayTicks));
+        }
         if (job.previewElapsed >= s.waveDelayTicks) {
             job.phase = ReactionJob.Phase.BREAK;
             job.ringDelayCounter = 0;
@@ -262,7 +330,9 @@ public final class ReactionManager {
         int attempts = 0;
         while (attempts < budget && !job.ringQueue.isEmpty() && !job.finished) {
             BlockPosition pos = job.ringQueue.poll();
-            attempts += breakOne(job, player, world, pos);
+            attempts += job.mode == ReactionJob.Mode.BRIDGE
+                    ? placeOne(job, player, world, pos)
+                    : breakOne(job, player, world, pos);
         }
         globalBrokenThisTick += attempts;
         if (job.finished) {
@@ -306,17 +376,104 @@ public final class ReactionManager {
             job.currentWaveSuccesses.add(pos);
             job.blocksBroken++;
             bossBars.update(job);
-            // Creative players never lose the blocks/items they interact with in
-            // vanilla; relics follow the same rule and are never consumed there.
-            if (!job.relicConsumed && player.getGameMode() != GameMode.CREATIVE) {
-                job.relicConsumed = true;
-                consumeRelic(job);
-            }
+            maybeConsumeRelic(job, player);
         }
         if (hadTool && player.getInventory().getItemInMainHand().getType().isAir()) {
             cancelFor(job.playerId, "tool broke");
         }
         return 1;
+    }
+
+    /**
+     * Places one bridge block, mirroring {@link #breakOne}'s structure and
+     * tick/budget pacing exactly: same per-tick budget accounting, same
+     * "revalidate right before acting" and "main hand governs every reaction"
+     * rules, just inverted (placing material instead of removing rock). Fires
+     * a real {@link BlockPlaceEvent} so other plugins' protection checks see
+     * and can cancel each placement, same as {@code Player#breakBlock} already
+     * lets them see and cancel every secondary break.
+     */
+    private int placeOne(ReactionJob job, Player player, World world, BlockPosition pos) {
+        ItemStack mainHand = player.getInventory().getItemInMainHand();
+        if (!eligibility.isMaterialAllowed(mainHand)) {
+            cancelFor(job.playerId, "bridging material no longer allowed");
+            return 0;
+        }
+        if (mainHand.getAmount() <= 0) {
+            cancelFor(job.playerId, "out of bridging material");
+            return 0;
+        }
+        if (!eligibility.isPlaceable(world, pos, mainHand)) {
+            preview.clearOne(job, world, pos);
+            return 0;
+        }
+        Block block = pos.toBlock(world);
+        BlockState before = block.getState();
+        Material material = mainHand.getType();
+        block.setType(material, true);
+        Block against = block.getRelative(BlockFace.DOWN);
+        BlockPlaceEvent event = new BlockPlaceEvent(
+                block, before, against, mainHand, player, true, EquipmentSlot.HAND);
+        generatedPlacePlayers.add(job.playerId);
+        try {
+            Bukkit.getPluginManager().callEvent(event);
+        } finally {
+            generatedPlacePlayers.remove(job.playerId);
+        }
+        if (event.isCancelled()) {
+            before.update(true, false);
+            return 1;
+        }
+        mainHand.setAmount(mainHand.getAmount() - 1);
+        player.getInventory().setItemInMainHand(mainHand);
+        job.currentWaveSuccesses.add(pos);
+        job.blocksBroken++;
+        bossBars.update(job);
+        // Show up cracked, then heal back to clean over waveDelayTicks — the
+        // inverse of the mining preview's crack-up-then-break animation.
+        job.fadeTicksElapsed.put(pos, 0);
+        preview.sendProgress(job, world, List.of(pos), 0.9f);
+        maybeConsumeRelic(job, player);
+        return 1;
+    }
+
+    /**
+     * Placed bridge blocks show up cracked and heal back to clean over
+     * {@code waveDelayTicks} ticks — run every tick regardless of phase so a
+     * block keeps healing even while later rings or waves are still in
+     * progress. No-op for mining jobs, which never populate {@code fadeTicksElapsed}.
+     */
+    private void advanceFades(ReactionJob job, World world) {
+        if (job.fadeTicksElapsed.isEmpty()) {
+            return;
+        }
+        int duration = Math.max(1, settings.get().waveDelayTicks);
+        Iterator<Map.Entry<BlockPosition, Integer>> it = job.fadeTicksElapsed.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<BlockPosition, Integer> entry = it.next();
+            int elapsed = entry.getValue() + 1;
+            if (elapsed >= duration) {
+                preview.clearOne(job, world, entry.getKey());
+                it.remove();
+            } else {
+                entry.setValue(elapsed);
+                float progress = 0.9f * (1f - (float) elapsed / duration);
+                preview.sendProgress(job, world, List.of(entry.getKey()), progress);
+            }
+        }
+    }
+
+    /**
+     * Creative players never lose the blocks/items they interact with in
+     * vanilla; relics follow the same rule and are never consumed there.
+     * Otherwise consumes exactly once per job, the first time this is called
+     * with a successful secondary break or placement.
+     */
+    private void maybeConsumeRelic(ReactionJob job, Player player) {
+        if (!job.relicConsumed && player.getGameMode() != GameMode.CREATIVE) {
+            job.relicConsumed = true;
+            consumeRelic(job);
+        }
     }
 
     private void completeWave(ReactionJob job, Player player, World world) {
@@ -403,10 +560,10 @@ public final class ReactionManager {
 
     /**
      * Relics are one-time use, but only once the reaction proves out: this
-     * runs from {@link #breakOne} the moment a job's first secondary block
-     * successfully breaks, not at job end. Mining an origin block whose
-     * chain immediately dead-ends (no eligible neighbors at all) never calls
-     * this, so the relic is never touched — a one-time buffer against
+     * runs from {@link #maybeConsumeRelic} the moment a job's first secondary
+     * block successfully breaks or places, not at job end. An origin block
+     * whose chain immediately dead-ends (no eligible neighbors at all) never
+     * calls this, so the relic is never touched — a one-time buffer against
      * wasting a relic on a spot that can't actually chain. Checks the
      * offhand first — the common case — but the relic may have already been
      * moved elsewhere by the time this runs (swapping hands no longer

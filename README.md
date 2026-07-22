@@ -27,6 +27,16 @@ sherd you dig up never gets mistaken for one, and a relic could in principle be 
 Decorated Pot recipe like any reused vanilla material could feed into some unrelated recipe). The
 name color matches its boss-bar color during a reaction.
 
+**Ascend and Descend also bridge gaps.** Instead of mining with a tool, place one of the blocks
+listed in `bridging.allowed-blocks` (default: Dirt, Cobblestone, Cobbled Deepslate) against a wall
+or ledge while holding an Ascend or Descend relic in the offhand, and the reaction keeps placing a
+staircase of that same material outward from there — climbing for Ascend, sinking for Descend,
+per that relic's own `y-offset` — useful for crossing a gap when a chain runs out of rock to carve
+through. It uses the same `patterns.ascend`/`patterns.descend` width/depth/y-offset as mining does
+(`height` doesn't apply — a bridge is just the floor you walk on). See
+[Shape configuration](#shape-configuration) below for the general shape model, and Behavior notes
+for how it decides when to stop.
+
 ## Shape configuration
 
 Every pattern shares the same underlying shape: `depth` columns stepping forward from the mined
@@ -132,6 +142,16 @@ without colliding.
   top → the bottom row; hit from below → the top row.
 - **Ascend** always treats the mined block as the floor of its column, regardless of which face
   was hit — ascending is "build a ramp up from where I'm mining," so there's nothing to infer.
+- **Ascend and Descend's bridging mode** activates the same way mining does, just off a placement
+  instead of a break: place a block from `bridging.allowed-blocks` while holding either relic in
+  the offhand, and it continues placing outward (and up or down, per that relic's `y-offset`),
+  `ring-delay-ticks` apart, at the same pace mining breaks blocks. Each placement fires a real
+  placement event, so other plugins' protection checks see and can cancel it, same as every mined
+  block already does. It stops when the held stack runs out, you switch to something not on the
+  allowlist, or the next step is already solid ground — that last one is a clean, natural finish
+  (the bridge reconnected with existing terrain), not an error. Each placed block shows up cracked
+  and heals back to clean over `wave-delay-ticks`, the mirror image of the crack-then-break preview
+  mining uses.
 - **Excavate** breaks its companion block first (see Vertical mode below), then carves a flat room
   extending forward and to both sides, per its configured width/height/depth.
 - **Vertical mode** controls which way Tunnel and Excavate's companion layer opens — the block
@@ -153,9 +173,10 @@ without colliding.
   breaks — from then on the relic's already consumed and the smaller stack itself is the only
   bookkeeping left. `reaction.max-concurrent-reactions` caps how many a single player can have
   going at once (default 4); set it to `1` to restore the original one-at-a-time behavior.
-- **Every active reaction shares your one main hand.** Your tool breaking, or switching to
-  something outside the enabled tool categories (`tools.enabled-categories`), stops every reaction
-  you currently have running at once, not just one — each wherever it individually got to.
+- **Every active reaction shares your one main hand.** Your tool breaking, switching to something
+  outside the enabled tool categories (`tools.enabled-categories`), or — for a bridging Ascend or
+  Descend — running out of material or switching away from the allowlist, stops every reaction you
+  currently have running at once, not just one — each wherever it individually got to.
   `/stonewaker cancel` does the same. Swapping your offhand item (e.g. pressing **F**) no longer
   affects a running reaction either way.
 - **Relics are one-time use, but not spent up front.** A relic is consumed the moment its
@@ -213,6 +234,7 @@ See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights
 - `ui` — boss bar
 - `tools` — which tool categories activate (and keep alive) a relic reaction, and whether
   secondary blocks require the correct tool tier to break (`need-correct-tool`)
+- `bridging` — which blocks Ascend/Descend's bridging mode may place (`allowed-blocks`)
 - `safety` — container/block-entity protection and the material denylist
 
 All values are validated and clamped on load; a bad config cannot produce an unbounded

@@ -55,13 +55,12 @@ reaction:
   max-blocks-per-tick-global: 96
   # How many reactions the same player can have running at once (e.g. digging a
   # two-wide staircase by starting one on each side). Each concurrent reaction
-  # still needs its own unconsumed relic in the stack — starting a 2nd reaction
-  # while 1 is already running requires at least 2 relics in the offhand, a 3rd
-  # requires 3, and so on; relics are still only actually consumed when each
-  # reaction ends. All of a player's reactions share their one main hand, so a
-  # tool breaking (or pressing F) stops every one of that player's reactions at
-  # once, each wherever it individually got to. Set to 1 to only allow one
-  # reaction at a time.
+  # reserves a relic from the offhand stack when it starts and actually consumes
+  # it the moment its first secondary block breaks or places — from then on the
+  # smaller stack is the only bookkeeping left. All of a player's reactions
+  # share their one main hand, so a tool breaking or switching to something the
+  # reaction can't use stops every one of that player's reactions at once, each
+  # wherever it individually got to. Set to 1 to only allow one reaction at a time.
   max-concurrent-reactions: 4
 
 preview:
@@ -85,6 +84,20 @@ tools:
   # what can break from that point on, consistent with how drops and durability
   # already work.
   need-correct-tool: true
+
+bridging:
+  # Ascend and Descend also activate by placing one of these blocks (against a
+  # wall, over a gap) while holding the relic in the offhand, instead of mining
+  # with a tool — it then keeps placing a staircase outward (up for Ascend, down
+  # for Descend, per that relic's own y-offset) using the same relic's
+  # width/depth/y-offset from `patterns.ascend`/`patterns.descend` above
+  # (`height` doesn't apply; a bridge is just the floor you walk on, not a
+  # carved cavity). Stops when the held stack runs out, you switch to something
+  # not on this list, or the next step is already solid ground.
+  allowed-blocks:
+    - DIRT
+    - COBBLESTONE
+    - COBBLED_DEEPSLATE
 
 safety:
   protect-containers: true

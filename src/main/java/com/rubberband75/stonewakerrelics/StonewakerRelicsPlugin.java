@@ -5,6 +5,7 @@ import com.rubberband75.stonewakerrelics.config.PluginSettings;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.item.RelicRecipeRegistry;
+import com.rubberband75.stonewakerrelics.listener.BridgePlacementListener;
 import com.rubberband75.stonewakerrelics.listener.MiningListener;
 import com.rubberband75.stonewakerrelics.listener.PlayerCleanupListener;
 import com.rubberband75.stonewakerrelics.player.PlayerPreferences;
@@ -34,6 +35,8 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(
                 new MiningListener(this::settings, relicFactory, eligibility, reactionManager), this);
+        getServer().getPluginManager().registerEvents(
+                new BridgePlacementListener(this::settings, relicFactory, eligibility, reactionManager), this);
         getServer().getPluginManager().registerEvents(
                 new PlayerCleanupListener(reactionManager), this);
 

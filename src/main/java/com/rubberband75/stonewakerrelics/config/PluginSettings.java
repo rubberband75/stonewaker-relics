@@ -45,6 +45,7 @@ public final class PluginSettings {
     public final boolean protectContainers;
     public final boolean protectBlockEntities;
     public final Set<Material> unboundedMaterialDenylist;
+    public final Set<Material> bridgingAllowedBlocks;
 
     public volatile boolean debug;
 
@@ -117,6 +118,16 @@ public final class PluginSettings {
             }
         }
         this.unboundedMaterialDenylist = denylist;
+        Set<Material> bridging = EnumSet.noneOf(Material.class);
+        for (String name : c.getStringList("bridging.allowed-blocks")) {
+            Material material = Material.matchMaterial(name.trim());
+            if (material != null) {
+                bridging.add(material);
+            } else {
+                plugin.getLogger().warning("Unknown material in bridging allowed-blocks: " + name);
+            }
+        }
+        this.bridgingAllowedBlocks = bridging;
 
         this.debug = c.getBoolean("debug.enabled", false);
     }
