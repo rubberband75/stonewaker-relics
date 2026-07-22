@@ -1,6 +1,7 @@
 package com.rubberband75.stonewakerrelics;
 
 import com.rubberband75.stonewakerrelics.command.StonewakerCommand;
+import com.rubberband75.stonewakerrelics.config.DirectionSource;
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
@@ -97,6 +98,16 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
     /** Persists {@code preview.reaction-particles}, same reassignment mechanism as {@link #saveDebugSetting}. */
     public void saveReactionParticlesEnabled(boolean enabled) {
         getConfig().set("preview.reaction-particles", enabled);
+        saveConfig();
+        this.settings = PluginSettings.load(this);
+    }
+
+    /**
+     * Persists {@code direction.mining} or {@code direction.bridging}, same
+     * reassignment mechanism as {@link #saveDebugSetting}.
+     */
+    public void saveDirectionSource(boolean mining, DirectionSource source) {
+        getConfig().set("direction." + (mining ? "mining" : "bridging"), source.argument());
         saveConfig();
         this.settings = PluginSettings.load(this);
     }

@@ -18,6 +18,10 @@ public final class PluginSettings {
 
     /** Which stance activates a reaction: true requires sneaking, false (default) requires not sneaking. */
     public final boolean mustSneak;
+    /** Where a mining reaction's travel direction comes from; see {@link DirectionSource}. */
+    public final DirectionSource miningDirectionSource;
+    /** Where a bridging reaction's travel direction comes from; see {@link DirectionSource}. */
+    public final DirectionSource bridgingDirectionSource;
     public final Map<RelicPattern, PatternShape> patternShapes;
     public final Map<GameMode, Boolean> gameModes;
     public final boolean worldsDefault;
@@ -63,6 +67,8 @@ public final class PluginSettings {
         this.patternShapes = shapes;
 
         this.mustSneak = c.getBoolean("activation.must-sneak", false);
+        this.miningDirectionSource = loadDirectionSource(plugin, c, "direction.mining", DirectionSource.BLOCK_FACE);
+        this.bridgingDirectionSource = loadDirectionSource(plugin, c, "direction.bridging", DirectionSource.LOOK_DIRECTION);
         Map<GameMode, Boolean> modes = new EnumMap<>(GameMode.class);
         for (GameMode mode : GameMode.values()) {
             boolean def = mode == GameMode.SURVIVAL || mode == GameMode.CREATIVE;
@@ -162,6 +168,18 @@ public final class PluginSettings {
                 c.getInt(base + "height", defHeight),
                 c.getInt(base + "depth", defDepth),
                 c.getInt(base + "y-offset", defYOffset));
+    }
+
+    private static DirectionSource loadDirectionSource(JavaPlugin plugin, FileConfiguration c, String path,
+            DirectionSource def) {
+        String raw = c.getString(path, def.argument());
+        DirectionSource parsed = DirectionSource.fromArgument(raw);
+        if (parsed == null) {
+            plugin.getLogger().warning("Unknown direction source '" + raw + "' at " + path
+                    + "; using " + def.argument());
+            return def;
+        }
+        return parsed;
     }
 
     private static int clamp(int value, int min, int max) {

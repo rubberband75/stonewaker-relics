@@ -27,6 +27,21 @@ patterns:
     depth: 3
     y-offset: 0
 
+direction:
+  # Where each reaction's travel direction comes from.
+  #   block-face      — the direction of the clicked block face: mining continues into the wall
+  #                      you're mining, bridging continues outward past the block you placed
+  #                      against. Falls back to look-direction automatically if that face is
+  #                      vertical (top/bottom), since a vertical face carries no horizontal intent.
+  #   look-direction   — always the direction you're facing (snapped to N/S/E/W), regardless of
+  #                      which face was clicked. For bridging, this is what makes it behave like
+  #                      vanilla stairs: clicking the side of a neighboring block still extends
+  #                      the direction you're walking, instead of whichever way that block's face
+  #                      happens to point.
+  # Also changeable in-game: /stonewaker config direction <mining|bridging> <block-face|look-direction>.
+  mining: block-face
+  bridging: look-direction
+
 activation:
   # false (default): sneaking bypasses/cancels the relic, must stand normally to trigger it.
   # true: the opposite — sneaking is required to trigger the relic, standing normally

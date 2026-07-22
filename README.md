@@ -124,9 +124,13 @@ without colliding.
   break from that point on, same as it already does for drops and durability. Set to `false` to
   restore the old behavior, where a relic breaks anything its shape reaches regardless of tool.
 - **Every relic mines horizontally**, never up or down at the point of impact. Each requires a
-  raytraced hit face; if that face is the top or bottom of a block (e.g. the crosshair grazes the
-  exposed top edge of a block that protrudes from the wall), the mining direction is taken from
-  the player's look yaw instead of that face. At cast time each relic fixes its whole footprint —
+  raytraced hit face; by default (`direction.mining: block-face`) the mining direction is the
+  opposite of that face — continuing into the wall you're mining — falling back to the player's
+  look yaw only if the face itself is vertical (e.g. the crosshair grazes the exposed top edge of
+  a block that protrudes from the wall), since a vertical face carries no horizontal intent. Set
+  `direction.mining: look-direction` (or `/stonewaker config direction mining look-direction`
+  in-game) to always mine the direction you're facing instead, regardless of which face you hit.
+  At cast time each relic fixes its whole footprint —
   then spreads through that shape by adjacency, so nothing outside the shape can ever break. A flat
   shape (`y-offset: 0`, like Tunnel/Excavate by default) uses face (6-neighbor) adjacency, since
   it's simple and fully connected; a sloped shape (nonzero `y-offset`, like Ascend/Descend by
@@ -150,8 +154,15 @@ without colliding.
 - **Ascend and Descend's bridging mode** activates the same way mining does, just off a placement
   instead of a break: place a block from `bridging.allowed-blocks` while holding either relic in
   the offhand, and it continues placing outward (and up or down, per that relic's `y-offset`),
-  `ring-delay-ticks` apart, at the same pace mining breaks blocks. Each placement fires a real
-  placement event, so other plugins' protection checks see and can cancel it, same as every mined
+  `ring-delay-ticks` apart, at the same pace mining breaks blocks. Bridging's travel direction
+  defaults to `direction.bridging: look-direction` — the direction you're facing, regardless of
+  which face you placed against — the opposite default from mining, and deliberately so: it's what
+  lets bridging behave like vanilla stairs, where clicking the side of a neighboring block still
+  extends the direction you're walking rather than whichever way that block's face happens to
+  point. Set `direction.bridging: block-face` (or
+  `/stonewaker config direction bridging block-face` in-game) to derive it from the placed-against
+  face instead, matching mining's default. Each placement fires a real placement event, so other
+  plugins' protection checks see and can cancel it, same as every mined
   block already does. It stops when the held stack runs out, you switch to something not on the
   allowlist, or the next step is already solid ground — that last one is a clean, natural finish
   (the bridge reconnected with existing terrain), not an error. Each placed block shows up cracked
@@ -179,7 +190,11 @@ without colliding.
   relic from the offhand stack, and that reservation lasts only until its first secondary block
   breaks — from then on the relic's already consumed and the smaller stack itself is the only
   bookkeeping left. `reaction.max-concurrent-reactions` caps how many a single player can have
-  going at once (default 4); set it to `1` to restore the original one-at-a-time behavior.
+  going at once (default 4); set it to `1` to restore the original one-at-a-time behavior. In
+  creative mode this reservation is skipped entirely, since a creative relic is never actually
+  consumed — otherwise it would stay "reserved" against your current stack size for a job's whole
+  lifetime, capping concurrency at however many relics you happen to be holding instead of at
+  `max-concurrent-reactions`. Survival still needs one physical relic per concurrent reaction.
 - **Every active reaction shares your one main hand.** Your tool breaking, switching to something
   outside the enabled tool categories (`tools.enabled-categories`), or — for a bridging Ascend or
   Descend — running out of material or switching away from the allowlist, stops every reaction you
@@ -195,7 +210,8 @@ without colliding.
   only if it's gone entirely (dropped, given away) before then does nothing get consumed.
 - **Creative players never lose a relic**, same as vanilla creative mode never costs you the tool
   or blocks involved in breaking something — the reaction still runs and still respects every other
-  rule (tool category, tool tier, budgets), only the consumption step is skipped.
+  rule (tool category, tool tier, budgets), only the consumption step (and, for concurrent
+  reactions, the offhand-stack reservation described above) is skipped.
 - A boss bar shows reaction progress; nearby players see the same crack previews.
 - **No attunement means no ore-safety net.** Every relic will happily chain through ores, rare
   blocks, or anything else adjacent to your tunnel — the only backstops are the `safety` denylist
@@ -219,6 +235,7 @@ without colliding.
 /stonewaker config debug <on|off>
 /stonewaker config bridging enabled <true|false>
 /stonewaker config particles <true|false>
+/stonewaker config direction <mining|bridging> <block-face|look-direction>
 ```
 
 `give`'s target accepts a literal player name/UUID or a vanilla target selector — `@p` (nearest),
@@ -235,6 +252,7 @@ needs a player inventory. A selector matching several players gives each of them
 | `stonewaker.command.config.debug` | op | `/stonewaker config debug` |
 | `stonewaker.command.config.bridging` | op | `/stonewaker config bridging` |
 | `stonewaker.command.config.particles` | op | `/stonewaker config particles` |
+| `stonewaker.command.config.direction` | op | `/stonewaker config direction` |
 
 ## Configuration
 
@@ -242,6 +260,8 @@ See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights
 
 - `patterns` — each relic's width/height/depth/y-offset; see
   [Shape configuration](#shape-configuration) above
+- `direction` — where mining and bridging each get their travel direction from (`block-face` or
+  `look-direction`); defaults differ per mode, see Behavior notes above
 - `activation` — sneak gate (`must-sneak`), per-game-mode and per-world toggles
 - `reaction` — wave/ring tick delays (`wave-delay-ticks`/`ring-delay-ticks`, the main knobs for how
   fast or slow a reaction feels — see the comments in `config.yml`), total/per-tick block budgets

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rubberband75.stonewakerrelics.config.DirectionSource;
 import com.rubberband75.stonewakerrelics.config.PatternShape;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.player.VerticalPreference;
@@ -426,6 +427,34 @@ class ReactionPlannerTest {
         assertEquals(2, rings.size());
         assertEquals(List.of(pole), rings.get(0));
         assertEquals(5, rings.get(1).size());
+    }
+
+    @Test
+    void resolveDirectionByBlockFaceTakesTheOppositeOfTheClickedFace() {
+        assertEquals(new BlockPosition(1, 0, 0),
+                ReactionPlanner.resolveDirection(DirectionSource.BLOCK_FACE, BlockFace.WEST, 0, 0));
+        assertEquals(new BlockPosition(0, 0, -1),
+                ReactionPlanner.resolveDirection(DirectionSource.BLOCK_FACE, BlockFace.SOUTH, 0, 0));
+    }
+
+    @Test
+    void resolveDirectionByBlockFaceFallsBackToLookWhenFaceIsVertical() {
+        // A vertical clicked face carries no horizontal intent, so it falls back
+        // to look yaw even though BLOCK_FACE was requested.
+        assertEquals(new BlockPosition(0, 0, 1),
+                ReactionPlanner.resolveDirection(DirectionSource.BLOCK_FACE, BlockFace.UP, 0.1, 0.9));
+        assertEquals(new BlockPosition(0, 0, 1),
+                ReactionPlanner.resolveDirection(DirectionSource.BLOCK_FACE, BlockFace.DOWN, 0.1, 0.9));
+    }
+
+    @Test
+    void resolveDirectionByLookIgnoresTheClickedFaceEntirely() {
+        // The vanilla-stairs case: even a clicked face that would otherwise give
+        // a completely different direction is ignored in favor of look yaw.
+        assertEquals(new BlockPosition(1, 0, 0),
+                ReactionPlanner.resolveDirection(DirectionSource.LOOK_DIRECTION, BlockFace.NORTH, 0.9, 0.1));
+        assertEquals(new BlockPosition(1, 0, 0),
+                ReactionPlanner.resolveDirection(DirectionSource.LOOK_DIRECTION, BlockFace.SOUTH, 0.9, 0.1));
     }
 
     @Test

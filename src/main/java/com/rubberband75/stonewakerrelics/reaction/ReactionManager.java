@@ -91,11 +91,24 @@ public final class ReactionManager {
      * once a job's relic is actually consumed (see {@link #maybeConsumeRelic}),
      * the offhand stack has already shrunk to reflect that, so counting it
      * again here would double-charge the same relic.
+     *
+     * <p>Creative players skip the reservation check entirely: a creative
+     * job's relic never actually gets consumed (see {@link #maybeConsumeRelic}),
+     * so it would otherwise stay "reserved" against the current offhand stack
+     * amount for the job's whole lifetime — silently capping concurrency at
+     * whatever the stack happens to be (often 1) instead of
+     * {@code max-concurrent-reactions}, the setting that's actually supposed
+     * to govern this. The reservation check exists to avoid starting more
+     * reactions than physical relics exist to back; that constraint is
+     * meaningless in creative, where nothing is ever actually consumed.
      */
     public boolean canStart(Player player, RelicDefinition definition) {
         List<ReactionJob> jobs = activeJobs.getOrDefault(player.getUniqueId(), List.of());
         if (jobs.size() >= settings.get().maxConcurrentReactions) {
             return false;
+        }
+        if (player.getGameMode() == GameMode.CREATIVE) {
+            return true;
         }
         long reserved = jobs.stream()
                 .filter(job -> job.definition.equals(definition) && !job.relicConsumed)
@@ -113,16 +126,9 @@ public final class ReactionManager {
         PluginSettings s = settings.get();
         RelicPattern pattern = definition.pattern();
 
-        BlockFace mining = hitFace.getOppositeFace();
-        BlockPosition direction = new BlockPosition(mining.getModX(), mining.getModY(), mining.getModZ());
-        if (direction.y() != 0) {
-            // The hit face was the top or bottom of the block (e.g. the crosshair
-            // grazed the exposed top edge of a block sticking out of the wall) —
-            // that face carries no horizontal intent, and every remaining pattern
-            // mines horizontally, so fall back to the player's look yaw instead.
-            Vector look = player.getLocation().getDirection();
-            direction = ReactionPlanner.horizontalDirectionFromLook(look.getX(), look.getZ());
-        }
+        Vector look = player.getLocation().getDirection();
+        BlockPosition direction = ReactionPlanner.resolveDirection(
+                s.miningDirectionSource, hitFace, look.getX(), look.getZ());
 
         BlockPosition origin = BlockPosition.of(originBlock);
         VerticalPreference preference = playerPreferences.verticalPreference(player);
@@ -157,14 +163,9 @@ public final class ReactionManager {
     public void startBridge(Player player, RelicDefinition definition, Block originBlock, BlockFace placedAgainstFace) {
         PluginSettings s = settings.get();
 
-        BlockFace outward = placedAgainstFace.getOppositeFace();
-        BlockPosition direction = new BlockPosition(outward.getModX(), outward.getModY(), outward.getModZ());
-        if (direction.y() != 0) {
-            // Placed on top of or underneath a block rather than against a side —
-            // that face carries no horizontal intent, same fallback mining uses.
-            Vector look = player.getLocation().getDirection();
-            direction = ReactionPlanner.horizontalDirectionFromLook(look.getX(), look.getZ());
-        }
+        Vector look = player.getLocation().getDirection();
+        BlockPosition direction = ReactionPlanner.resolveDirection(
+                s.bridgingDirectionSource, placedAgainstFace, look.getX(), look.getZ());
 
         BlockPosition origin = BlockPosition.of(originBlock);
         PatternShape shape = s.shapeFor(definition.pattern());

@@ -1,6 +1,7 @@
 package com.rubberband75.stonewakerrelics.command;
 
 import com.rubberband75.stonewakerrelics.StonewakerRelicsPlugin;
+import com.rubberband75.stonewakerrelics.config.DirectionSource;
 import com.rubberband75.stonewakerrelics.config.PatternShape;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
@@ -58,13 +59,15 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             case "debug" -> handleDebug(sender, args);
             case "bridging" -> handleBridging(sender, args);
             case "particles" -> handleParticles(sender, args);
+            case "direction" -> handleDirection(sender, args);
             default -> sendConfigHelp(sender);
         }
     }
 
     private void sendConfigHelp(CommandSender sender) {
         sender.sendMessage(Component.text(
-                "Usage: /stonewaker config <pattern|vertical|debug|bridging|particles> ...", NamedTextColor.RED));
+                "Usage: /stonewaker config <pattern|vertical|debug|bridging|particles|direction> ...",
+                NamedTextColor.RED));
     }
 
     private void handleGive(CommandSender sender, String[] args) {
@@ -339,6 +342,43 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
                 "Reaction particles " + (value ? "enabled" : "disabled") + ".", NamedTextColor.GREEN));
     }
 
+    private void handleDirection(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("stonewaker.command.config.direction")) {
+            sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+        boolean mining = args.length >= 3 && args[2].equalsIgnoreCase("mining");
+        boolean bridging = args.length >= 3 && args[2].equalsIgnoreCase("bridging");
+        if (!mining && !bridging) {
+            sender.sendMessage(Component.text(
+                    "Usage: /stonewaker config direction <mining|bridging> [block-face|look-direction]",
+                    NamedTextColor.RED));
+            return;
+        }
+        if (args.length < 4) {
+            DirectionSource current = mining
+                    ? plugin.settings().miningDirectionSource
+                    : plugin.settings().bridgingDirectionSource;
+            sender.sendMessage(Component.text(
+                    (mining ? "Mining" : "Bridging") + " direction source: " + current.argument(),
+                    NamedTextColor.GRAY));
+            sender.sendMessage(Component.text(
+                    "Usage: /stonewaker config direction <mining|bridging> <block-face|look-direction>",
+                    NamedTextColor.GRAY));
+            return;
+        }
+        DirectionSource chosen = DirectionSource.fromArgument(args[3]);
+        if (chosen == null) {
+            sender.sendMessage(Component.text(
+                    "Value must be block-face or look-direction.", NamedTextColor.RED));
+            return;
+        }
+        plugin.saveDirectionSource(mining, chosen);
+        sender.sendMessage(Component.text(
+                (mining ? "Mining" : "Bridging") + " direction source set to " + chosen.argument() + ".",
+                NamedTextColor.GREEN));
+    }
+
     private void sendHelp(CommandSender sender) {
         String version = plugin.getPluginMeta().getVersion();
         sender.sendMessage(Component.text("Stonewaker Relics v" + version, NamedTextColor.LIGHT_PURPLE));
@@ -360,6 +400,9 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text(
                 "/stonewaker config particles <true|false> — toggle the per-block reaction particle burst",
+                NamedTextColor.GRAY));
+        sender.sendMessage(Component.text(
+                "/stonewaker config direction <mining|bridging> <block-face|look-direction>",
                 NamedTextColor.GRAY));
     }
 
@@ -384,13 +427,20 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
 
     private static List<String> configTabComplete(String[] args) {
         if (args.length == 2) {
-            return filter(List.of("pattern", "vertical", "debug", "bridging", "particles"), args[1]);
+            return filter(List.of("pattern", "vertical", "debug", "bridging", "particles", "direction"), args[1]);
         }
         if (args[1].equalsIgnoreCase("debug") && args.length == 3) {
             return filter(List.of("on", "off"), args[2]);
         }
         if (args[1].equalsIgnoreCase("particles") && args.length == 3) {
             return filter(List.of("true", "false"), args[2]);
+        }
+        if (args[1].equalsIgnoreCase("direction")) {
+            return switch (args.length) {
+                case 3 -> filter(List.of("mining", "bridging"), args[2]);
+                case 4 -> filter(List.of("block-face", "look-direction"), args[3]);
+                default -> List.of();
+            };
         }
         if (args[1].equalsIgnoreCase("vertical") && args.length == 3) {
             return filter(List.of("auto", "always-up", "always-down"), args[2]);

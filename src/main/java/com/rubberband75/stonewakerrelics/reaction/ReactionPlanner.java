@@ -1,5 +1,6 @@
 package com.rubberband75.stonewakerrelics.reaction;
 
+import com.rubberband75.stonewakerrelics.config.DirectionSource;
 import com.rubberband75.stonewakerrelics.config.PatternShape;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.player.VerticalPreference;
@@ -161,6 +162,27 @@ public final class ReactionPlanner {
         return Math.abs(lookX) >= Math.abs(lookZ)
                 ? new BlockPosition(lookX >= 0 ? 1 : -1, 0, 0)
                 : new BlockPosition(0, 0, lookZ >= 0 ? 1 : -1);
+    }
+
+    /**
+     * Resolves a reaction's travel direction from {@code clickedFace} — the
+     * raytraced hit face for mining, or the placed-against face for bridging
+     * — per {@code source}. {@code BLOCK_FACE} takes the opposite of
+     * {@code clickedFace} (mining into the wall / bridging outward past the
+     * placed block), falling back to {@code lookX}/{@code lookZ} only when
+     * that's vertical (no horizontal intent). {@code LOOK_DIRECTION} ignores
+     * {@code clickedFace} entirely and always uses the look vector — the
+     * vanilla-stairs behavior, where clicking the side of a neighboring
+     * block still extends the direction the player is facing.
+     */
+    public static BlockPosition resolveDirection(DirectionSource source, BlockFace clickedFace,
+            double lookX, double lookZ) {
+        if (source == DirectionSource.LOOK_DIRECTION) {
+            return horizontalDirectionFromLook(lookX, lookZ);
+        }
+        BlockFace outward = clickedFace.getOppositeFace();
+        BlockPosition fromFace = new BlockPosition(outward.getModX(), outward.getModY(), outward.getModZ());
+        return fromFace.y() != 0 ? horizontalDirectionFromLook(lookX, lookZ) : fromFace;
     }
 
     /**

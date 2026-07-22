@@ -17,6 +17,7 @@ commands:
       /stonewaker config debug <on|off>
       /stonewaker config bridging enabled <true|false>
       /stonewaker config particles <true|false>
+      /stonewaker config direction <mining|bridging> <block-face|look-direction>
 
 permissions:
   stonewaker.use:
@@ -39,4 +40,7 @@ permissions:
     default: op
   stonewaker.command.config.particles:
     description: Allows /stonewaker config particles
+    default: op
+  stonewaker.command.config.direction:
+    description: Allows /stonewaker config direction
     default: op
