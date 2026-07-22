@@ -15,6 +15,8 @@ commands:
       /stonewaker config vertical <auto|always-up|always-down>
       /stonewaker config pattern <pattern> [width|height|depth|y-offset] [value]
       /stonewaker config debug <on|off>
+      /stonewaker config bridging enabled <true|false>
+      /stonewaker config particles <true|false>
 
 permissions:
   stonewaker.use:
@@ -31,4 +33,10 @@ permissions:
     default: op
   stonewaker.command.config.debug:
     description: Allows /stonewaker config debug
+    default: op
+  stonewaker.command.config.bridging:
+    description: Allows /stonewaker config bridging
+    default: op
+  stonewaker.command.config.particles:
+    description: Allows /stonewaker config particles
     default: op

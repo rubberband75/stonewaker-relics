@@ -112,7 +112,11 @@ without colliding.
 
 - Every secondary block is broken **as if you mined it**: Fortune, Silk Touch, Unbreaking,
   durability, drops, and XP all behave vanilla, and other plugins' protection checks run
-  for every block.
+  for every block. Each one also lets off a small amethyst-purple, shimmering particle burst
+  the instant it resolves — broken or (for bridging) placed — matching the relics' own
+  enchantment glint. Toggle with `preview.reaction-particles` (default `true`, also settable
+  in-game via `/stonewaker config particles <true|false>`, no restart needed), independent of
+  `preview.enabled` since it's a per-block flourish, not part of the crack-overlay system.
 - **`tools.need-correct-tool`** (default `true`) makes secondary blocks respect vanilla tool-tier
   rules: a block only breaks if the tool currently in your main hand could actually harvest it
   normally (a wooden pickaxe can't break obsidian, chain-mining or not). Checked live per block
@@ -152,7 +156,9 @@ without colliding.
   allowlist, or the next step is already solid ground — that last one is a clean, natural finish
   (the bridge reconnected with existing terrain), not an error. Each placed block shows up cracked
   and heals back to clean over `wave-delay-ticks`, the mirror image of the crack-then-break preview
-  mining uses.
+  mining uses. `bridging.enabled` itself is also controllable in-game via
+  `/stonewaker config bridging enabled <true|false>`, no restart needed. In creative mode, bridging
+  never consumes the placed material, the same exemption relics themselves already get.
 - **Excavate** breaks its companion block first (see Vertical mode below), then carves a flat room
   extending forward and to both sides, per its configured width/height/depth.
 - **Vertical mode** controls which way Tunnel and Excavate's companion layer opens — the block
@@ -211,6 +217,8 @@ without colliding.
 /stonewaker config vertical <auto|always-up|always-down>
 /stonewaker config pattern <pattern> [width|height|depth|y-offset] [value]
 /stonewaker config debug <on|off>
+/stonewaker config bridging enabled <true|false>
+/stonewaker config particles <true|false>
 ```
 
 `give`'s target accepts a literal player name/UUID or a vanilla target selector — `@p` (nearest),
@@ -225,6 +233,8 @@ needs a player inventory. A selector matching several players gives each of them
 | `stonewaker.command.config.pattern` | op | `/stonewaker config pattern` |
 | `stonewaker.command.reload` | op | `/stonewaker reload` |
 | `stonewaker.command.config.debug` | op | `/stonewaker config debug` |
+| `stonewaker.command.config.bridging` | op | `/stonewaker config bridging` |
+| `stonewaker.command.config.particles` | op | `/stonewaker config particles` |
 
 ## Configuration
 
@@ -233,15 +243,19 @@ See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights
 - `patterns` — each relic's width/height/depth/y-offset; see
   [Shape configuration](#shape-configuration) above
 - `activation` — sneak gate (`must-sneak`), per-game-mode and per-world toggles
-- `reaction` — wave/ring tick delays, total/per-tick block budgets (per reaction and global), and
-  `max-concurrent-reactions` (how many reactions one player can run at once); `max-blocks-per-reaction`
-  is a safety ceiling independent of pattern size, not a balance lever
-- `preview` — crack-preview radius, per-viewer packet cap, sound
+- `reaction` — wave/ring tick delays (`wave-delay-ticks`/`ring-delay-ticks`, the main knobs for how
+  fast or slow a reaction feels — see the comments in `config.yml`), total/per-tick block budgets
+  (per reaction and global), and `max-concurrent-reactions` (how many reactions one player can run
+  at once); `max-blocks-per-reaction` is a safety ceiling independent of pattern size, not a balance
+  lever
+- `preview` — crack-preview radius, per-viewer packet cap, sound, and the per-block particle burst
+  (`reaction-particles`)
 - `ui` — boss bar
 - `tools` — which tool categories activate (and keep alive) a relic reaction, and whether
   secondary blocks require the correct tool tier to break (`need-correct-tool`)
 - `bridging` — whether Ascend/Descend's bridging mode is available at all (`enabled`, default
-  `false`) and which blocks it may place (`allowed-blocks`)
+  `false` — also toggleable in-game via `/stonewaker config bridging enabled <true|false>`) and
+  which blocks it may place (`allowed-blocks`)
 - `safety` — container/block-entity protection, liquid-source-neighbor protection, and the
   material denylist
 

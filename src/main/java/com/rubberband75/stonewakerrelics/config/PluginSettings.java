@@ -36,6 +36,7 @@ public final class PluginSettings {
     public final double viewerRadius;
     public final int maxPreviewBlocksPerViewer;
     public final boolean playSound;
+    public final boolean reactionParticlesEnabled;
 
     public final boolean bossbarEnabled;
 
@@ -49,7 +50,7 @@ public final class PluginSettings {
     public final boolean bridgingEnabled;
     public final Set<Material> bridgingAllowedBlocks;
 
-    public volatile boolean debug;
+    public final boolean debug;
 
     private PluginSettings(JavaPlugin plugin) {
         FileConfiguration c = plugin.getConfig();
@@ -79,8 +80,8 @@ public final class PluginSettings {
         this.worldOverrides = overrides;
 
         this.initialPreviewDelayTicks = clamp(c.getInt("reaction.initial-preview-delay-ticks", 1), 1, 20);
-        this.waveDelayTicks = clamp(c.getInt("reaction.wave-delay-ticks", 3), 1, 40);
-        this.ringDelayTicks = clamp(c.getInt("reaction.ring-delay-ticks", 1), 0, 20);
+        this.waveDelayTicks = clamp(c.getInt("reaction.wave-delay-ticks", 5), 1, 40);
+        this.ringDelayTicks = clamp(c.getInt("reaction.ring-delay-ticks", 2), 0, 20);
         this.maxRingsPerWave = clamp(c.getInt("reaction.max-rings-per-wave", 8), 1, 16);
         this.maxBlocksPerReaction = clamp(c.getInt("reaction.max-blocks-per-reaction", 64), 1, 4096);
         this.maxBlocksPerTickPerReaction = clamp(c.getInt("reaction.max-blocks-per-tick-per-reaction", 48), 1, 512);
@@ -91,6 +92,7 @@ public final class PluginSettings {
         this.viewerRadius = clamp(c.getDouble("preview.viewer-radius", 32.0), 4.0, 64.0);
         this.maxPreviewBlocksPerViewer = clamp(c.getInt("preview.max-preview-blocks-per-viewer", 128), 0, 512);
         this.playSound = c.getBoolean("preview.play-sound", true);
+        this.reactionParticlesEnabled = c.getBoolean("preview.reaction-particles", true);
 
         this.bossbarEnabled = c.getBoolean("ui.bossbar-enabled", true);
 

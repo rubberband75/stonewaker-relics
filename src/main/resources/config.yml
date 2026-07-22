@@ -43,9 +43,22 @@ activation:
       # example_disabled_world: false
 
 reaction:
+  # One-time pause between the origin block breaking/placing and the first
+  # wave's crack preview appearing — how long before the reaction visibly
+  # kicks off at all. Doesn't repeat; every later wave uses wave-delay-ticks
+  # instead.
   initial-preview-delay-ticks: 1
-  wave-delay-ticks: 3
-  ring-delay-ticks: 1
+  # How long each wave sits in its crack-preview stage (crack overlay
+  # deepening toward the next ring-breaking pass) before blocks actually
+  # start breaking/placing. Also doubles as the duration a bridge block's
+  # placed-cracked look takes to fade back to clean — see bridging above.
+  # This is the main knob for how fast or slow the whole reaction feels.
+  wave-delay-ticks: 5
+  # How long to pause between each ring within a wave, as breaking/placing
+  # sweeps ring-by-ring across that wave's shell. Set to 0 for every ring in
+  # a wave to resolve on the same tick (no visible sweep, just the
+  # wave-delay-ticks pause between waves).
+  ring-delay-ticks: 2
   max-rings-per-wave: 8
   # A safety ceiling, not a balance lever — raise this if you grow a pattern's
   # shape enough that its total (width x height x depth) exceeds it, or its
@@ -68,6 +81,11 @@ preview:
   viewer-radius: 32.0
   max-preview-blocks-per-viewer: 128
   play-sound: true
+  # A small amethyst-purple/shimmer particle burst the instant a secondary
+  # block resolves — broken (any mining relic) or placed (Ascend/Descend
+  # bridging). Independent of `enabled` above, since it's a per-block
+  # flourish, not part of the crack-overlay system.
+  reaction-particles: true
 
 ui:
   bossbar-enabled: true

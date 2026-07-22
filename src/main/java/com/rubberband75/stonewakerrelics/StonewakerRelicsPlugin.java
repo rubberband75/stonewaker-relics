@@ -74,6 +74,33 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
         this.settings = PluginSettings.load(this);
     }
 
+    /**
+     * Persists the debug flag to config.yml and re-derives settings immediately,
+     * the same in-place-reassignment mechanism {@link #savePatternShapeField} uses.
+     * {@code debug} is otherwise a normal field on the immutable-per-load
+     * {@link PluginSettings}, so without this it would silently revert on the
+     * next {@code /stonewaker reload} or pattern-shape edit.
+     */
+    public void saveDebugSetting(boolean enabled) {
+        getConfig().set("debug.enabled", enabled);
+        saveConfig();
+        this.settings = PluginSettings.load(this);
+    }
+
+    /** Persists {@code bridging.enabled}, same reassignment mechanism as {@link #saveDebugSetting}. */
+    public void saveBridgingEnabled(boolean enabled) {
+        getConfig().set("bridging.enabled", enabled);
+        saveConfig();
+        this.settings = PluginSettings.load(this);
+    }
+
+    /** Persists {@code preview.reaction-particles}, same reassignment mechanism as {@link #saveDebugSetting}. */
+    public void saveReactionParticlesEnabled(boolean enabled) {
+        getConfig().set("preview.reaction-particles", enabled);
+        saveConfig();
+        this.settings = PluginSettings.load(this);
+    }
+
     public PluginSettings settings() {
         return settings;
     }

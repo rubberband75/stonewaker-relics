@@ -56,13 +56,15 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             case "pattern" -> handlePattern(sender, args);
             case "vertical" -> handleVertical(sender, args);
             case "debug" -> handleDebug(sender, args);
+            case "bridging" -> handleBridging(sender, args);
+            case "particles" -> handleParticles(sender, args);
             default -> sendConfigHelp(sender);
         }
     }
 
     private void sendConfigHelp(CommandSender sender) {
         sender.sendMessage(Component.text(
-                "Usage: /stonewaker config <pattern|vertical|debug> ...", NamedTextColor.RED));
+                "Usage: /stonewaker config <pattern|vertical|debug|bridging|particles> ...", NamedTextColor.RED));
     }
 
     private void handleGive(CommandSender sender, String[] args) {
@@ -280,9 +282,61 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             return;
         }
         boolean enabled = args[2].equalsIgnoreCase("on");
-        plugin.settings().debug = enabled;
+        plugin.saveDebugSetting(enabled);
         sender.sendMessage(Component.text("Debug logging " + (enabled ? "enabled" : "disabled") + ".",
                 NamedTextColor.GREEN));
+    }
+
+    private void handleBridging(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("stonewaker.command.config.bridging")) {
+            sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+        if (args.length < 3 || !args[2].equalsIgnoreCase("enabled")) {
+            sender.sendMessage(Component.text(
+                    "Usage: /stonewaker config bridging enabled <true|false>", NamedTextColor.RED));
+            return;
+        }
+        if (args.length < 4) {
+            sender.sendMessage(Component.text(
+                    "Bridging is currently " + (plugin.settings().bridgingEnabled ? "enabled" : "disabled") + ".",
+                    NamedTextColor.GRAY));
+            sender.sendMessage(Component.text(
+                    "Usage: /stonewaker config bridging enabled <true|false>", NamedTextColor.GRAY));
+            return;
+        }
+        Boolean value = parseBoolOrNull(args[3]);
+        if (value == null) {
+            sender.sendMessage(Component.text("Value must be true or false.", NamedTextColor.RED));
+            return;
+        }
+        plugin.saveBridgingEnabled(value);
+        sender.sendMessage(Component.text(
+                "Bridging " + (value ? "enabled" : "disabled") + ".", NamedTextColor.GREEN));
+    }
+
+    private void handleParticles(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("stonewaker.command.config.particles")) {
+            sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage(Component.text(
+                    "Reaction particles are currently "
+                            + (plugin.settings().reactionParticlesEnabled ? "enabled" : "disabled") + ".",
+                    NamedTextColor.GRAY));
+            sender.sendMessage(Component.text(
+                    "Usage: /stonewaker config particles <true|false>", NamedTextColor.GRAY));
+            return;
+        }
+        Boolean value = parseBoolOrNull(args[2]);
+        if (value == null) {
+            sender.sendMessage(Component.text("Value must be true or false.", NamedTextColor.RED));
+            return;
+        }
+        plugin.saveReactionParticlesEnabled(value);
+        sender.sendMessage(Component.text(
+                "Reaction particles " + (value ? "enabled" : "disabled") + ".", NamedTextColor.GREEN));
     }
 
     private void sendHelp(CommandSender sender) {
@@ -301,6 +355,12 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
                 "/stonewaker config pattern <pattern> [width|height|depth|y-offset] [value] — view or resize a relic",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/stonewaker config debug <on|off>", NamedTextColor.GRAY));
+        sender.sendMessage(Component.text(
+                "/stonewaker config bridging enabled <true|false> — toggle Ascend/Descend bridging",
+                NamedTextColor.GRAY));
+        sender.sendMessage(Component.text(
+                "/stonewaker config particles <true|false> — toggle the per-block reaction particle burst",
+                NamedTextColor.GRAY));
     }
 
     @Override
@@ -324,13 +384,23 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
 
     private static List<String> configTabComplete(String[] args) {
         if (args.length == 2) {
-            return filter(List.of("pattern", "vertical", "debug"), args[1]);
+            return filter(List.of("pattern", "vertical", "debug", "bridging", "particles"), args[1]);
         }
         if (args[1].equalsIgnoreCase("debug") && args.length == 3) {
             return filter(List.of("on", "off"), args[2]);
         }
+        if (args[1].equalsIgnoreCase("particles") && args.length == 3) {
+            return filter(List.of("true", "false"), args[2]);
+        }
         if (args[1].equalsIgnoreCase("vertical") && args.length == 3) {
             return filter(List.of("auto", "always-up", "always-down"), args[2]);
+        }
+        if (args[1].equalsIgnoreCase("bridging")) {
+            return switch (args.length) {
+                case 3 -> filter(List.of("enabled"), args[2]);
+                case 4 -> filter(List.of("true", "false"), args[3]);
+                default -> List.of();
+            };
         }
         if (args[1].equalsIgnoreCase("pattern")) {
             return switch (args.length) {
@@ -384,5 +454,15 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         } catch (NumberFormatException ex) {
             return null;
         }
+    }
+
+    private static Boolean parseBoolOrNull(String value) {
+        if (value.equalsIgnoreCase("true")) {
+            return Boolean.TRUE;
+        }
+        if (value.equalsIgnoreCase("false")) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 }

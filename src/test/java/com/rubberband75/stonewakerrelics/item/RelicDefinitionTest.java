@@ -16,8 +16,10 @@ class RelicDefinitionTest {
     }
 
     /**
-     * ReactionManager re-validates the offhand relic against the job's
-     * captured definition every tick via record equality; this locks that
+     * ReactionManager relies on record equality in two places: counting how
+     * many of a player's in-progress jobs already have a relic reserved
+     * ({@code canStart}), and matching a relic stack to consume against a
+     * job's captured definition ({@code consumeIfMatches}). This locks that
      * comparison in.
      */
     @Test

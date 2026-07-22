@@ -8,12 +8,18 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 public final class ReactionPreview {
+
+    /** Amethyst-purple, matching the relics' own crafting material and item glint. */
+    private static final Particle.DustOptions BRIDGE_DUST = new Particle.DustOptions(
+            Color.fromRGB(155, 95, 224), 1.1f);
 
     /**
      * One source ID per previewed block: the client shows at most one crack
@@ -60,6 +66,25 @@ public final class ReactionPreview {
                 }
                 viewer.sendBlockDamage(new Location(world, pos.x(), pos.y(), pos.z()), progress, sourceId);
             }
+        }
+    }
+
+    /**
+     * A small burst of particles the instant a secondary block resolves —
+     * broken (MINE) or placed (BRIDGE) — the same "poof" feedback shape as a
+     * denied block interaction, reflavored amethyst-purple and layered with a
+     * shimmer to match the relic's own enchantment glint. Purely cosmetic;
+     * scoped to the same viewer set as every other preview effect.
+     */
+    public void spawnBurst(ReactionJob job, World world, BlockPosition pos) {
+        PluginSettings s = settings.get();
+        if (!s.reactionParticlesEnabled) {
+            return;
+        }
+        Location center = new Location(world, pos.x() + 0.5, pos.y() + 0.6, pos.z() + 0.5);
+        for (Player viewer : onlineViewers(job, world)) {
+            viewer.spawnParticle(Particle.DUST, center, 10, 0.28, 0.22, 0.28, 0.0, BRIDGE_DUST);
+            viewer.spawnParticle(Particle.ENCHANTED_HIT, center, 6, 0.25, 0.2, 0.25, 0.35);
         }
     }
 

@@ -288,7 +288,11 @@ public final class ReactionManager {
         job.phase = ReactionJob.Phase.PREVIEW;
 
         preview.beginWave(job, world, waveAll);
-        preview.sendProgress(job, world, waveAll, previewProgress(0, s.waveDelayTicks));
+        // Bridge blocks don't exist yet at wave start — nothing to crack, same
+        // reasoning as tickPreview's MINE-only guard below.
+        if (job.mode == ReactionJob.Mode.MINE) {
+            preview.sendProgress(job, world, waveAll, previewProgress(0, s.waveDelayTicks));
+        }
         debug(job, "wave " + (job.wavesCompleted + 1) + ": " + waveAll.size()
                 + " blocks in " + trimmed.size() + " rings");
     }
@@ -376,6 +380,7 @@ public final class ReactionManager {
             job.currentWaveSuccesses.add(pos);
             job.blocksBroken++;
             bossBars.update(job);
+            preview.spawnBurst(job, world, pos);
             maybeConsumeRelic(job, player);
         }
         if (hadTool && player.getInventory().getItemInMainHand().getType().isAir()) {
@@ -424,8 +429,12 @@ public final class ReactionManager {
             before.update(true, false);
             return 1;
         }
-        mainHand.setAmount(mainHand.getAmount() - 1);
-        player.getInventory().setItemInMainHand(mainHand);
+        // Creative never loses the blocks it places, same as vanilla and the
+        // same exemption maybeConsumeRelic already gives the relic itself.
+        if (player.getGameMode() != GameMode.CREATIVE) {
+            mainHand.setAmount(mainHand.getAmount() - 1);
+            player.getInventory().setItemInMainHand(mainHand);
+        }
         job.currentWaveSuccesses.add(pos);
         job.blocksBroken++;
         bossBars.update(job);
@@ -433,6 +442,7 @@ public final class ReactionManager {
         // inverse of the mining preview's crack-up-then-break animation.
         job.fadeTicksElapsed.put(pos, 0);
         preview.sendProgress(job, world, List.of(pos), 0.9f);
+        preview.spawnBurst(job, world, pos);
         maybeConsumeRelic(job, player);
         return 1;
     }
@@ -478,7 +488,12 @@ public final class ReactionManager {
 
     private void completeWave(ReactionJob job, Player player, World world) {
         for (BlockPosition pos : job.currentWaveAll) {
-            preview.clearOne(job, world, pos);
+            // A bridge block that just placed is still fading via advanceFades()
+            // (see the field's own javadoc) — clearing its overlay here would cut
+            // that heal animation short. advanceFades() clears it itself once done.
+            if (!job.fadeTicksElapsed.containsKey(pos)) {
+                preview.clearOne(job, world, pos);
+            }
         }
         job.wavesCompleted++;
         job.frontier = new ArrayList<>(job.currentWaveSuccesses);
