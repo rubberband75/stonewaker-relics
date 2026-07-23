@@ -36,6 +36,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        args = mergeBracketedTokens(args);
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
             sendHelp(sender);
             return true;
@@ -97,12 +98,18 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
 
     private void sendGiveHelp(CommandSender sender) {
         sender.sendMessage(Component.text(
-                "Usage: /stonewaker give relic <player|@selector> <tunnel|ascend|descend|excavate> [amount]",
+                "Usage: /stonewaker give relic <player|@selector> "
+                        + "<tunnel|ascend|descend|excavate>[stonewaker:dimensions={width:W,height:H,length:L}] [amount]",
                 NamedTextColor.RED));
         sender.sendMessage(Component.text(
                 "   or: /stonewaker give enchanted <player|@selector> "
-                        + "<bridging|filling|ascending|descending> <material> [amount]",
+                        + "<bridging|filling|ascending|descending>[stonewaker:dimensions={width:W,height:H,length:L}] "
+                        + "<material> [amount]",
                 NamedTextColor.RED));
+        sender.sendMessage(Component.text(
+                "The [stonewaker:dimensions={...}] suffix is optional and may set any of width/height/length; "
+                        + "unset fields keep the pattern's configured value.",
+                NamedTextColor.GRAY));
     }
 
     private void handleGiveRelic(CommandSender sender, String[] args) {
@@ -110,7 +117,14 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             sendGiveHelp(sender);
             return;
         }
-        RelicPattern pattern = parseEnum(RelicPattern.class, args[3]);
+        ItemPropertyArgument parsed;
+        try {
+            parsed = ItemPropertyArgument.parse(args[3]);
+        } catch (IllegalArgumentException ex) {
+            sender.sendMessage(Component.text(ex.getMessage(), NamedTextColor.RED));
+            return;
+        }
+        RelicPattern pattern = parseEnum(RelicPattern.class, parsed.id());
         if (pattern == null) {
             sender.sendMessage(Component.text("Unknown relic.", NamedTextColor.RED));
             return;
@@ -129,7 +143,10 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        RelicDefinition definition = new RelicDefinition(pattern);
+        PatternShape shapeOverride = parsed.hasShapeOverride()
+                ? parsed.resolve(plugin.settings().relicShapeFor(pattern))
+                : null;
+        RelicDefinition definition = new RelicDefinition(pattern, shapeOverride);
         for (Player target : targets) {
             giveOrDrop(target, plugin.relicFactory().createRelic(definition, amount));
         }
@@ -143,7 +160,14 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             sendGiveHelp(sender);
             return;
         }
-        EnchantmentPattern pattern = parseEnum(EnchantmentPattern.class, args[3]);
+        ItemPropertyArgument parsed;
+        try {
+            parsed = ItemPropertyArgument.parse(args[3]);
+        } catch (IllegalArgumentException ex) {
+            sender.sendMessage(Component.text(ex.getMessage(), NamedTextColor.RED));
+            return;
+        }
+        EnchantmentPattern pattern = parseEnum(EnchantmentPattern.class, parsed.id());
         if (pattern == null) {
             sender.sendMessage(Component.text("Unknown enchantment.", NamedTextColor.RED));
             return;
@@ -167,13 +191,67 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
+        PatternShape shapeOverride = parsed.hasShapeOverride()
+                ? parsed.resolve(plugin.settings().enchantmentShapeFor(pattern))
+                : null;
         for (Player target : targets) {
-            giveOrDrop(target, plugin.enchantedBlockFactory().createEnchantedBlock(material, pattern, amount));
+            giveOrDrop(target,
+                    plugin.enchantedBlockFactory().createEnchantedBlock(material, pattern, shapeOverride, amount));
         }
         sender.sendMessage(Component.text(
                 "Gave " + amount + "x " + pattern.displayName() + " " + material.getKey() + " to "
                         + describeTargets(targets) + ".",
                 NamedTextColor.GREEN));
+    }
+
+    /**
+     * Reassembles bracket-spanning raw tokens before positional dispatch: the
+     * server hands {@code args} over already whitespace-split, but
+     * {@link ItemPropertyArgument}'s {@code [stonewaker:dimensions={...}]}
+     * suffix (mirroring vanilla's own {@code item[components]} give syntax)
+     * is allowed to contain spaces, e.g. {@code {width: 3, height: 12}}. Any
+     * run of tokens from an unmatched {@code [} through the token whose
+     * {@code ]} closes it collapses into one, space-joined; tokens with no
+     * brackets at all pass through untouched.
+     */
+    static String[] mergeBracketedTokens(String[] args) {
+        List<String> merged = new ArrayList<>();
+        StringBuilder pending = null;
+        int depth = 0;
+        for (String token : args) {
+            if (pending == null) {
+                depth = bracketDelta(token);
+                if (depth > 0) {
+                    pending = new StringBuilder(token);
+                } else {
+                    merged.add(token);
+                }
+            } else {
+                pending.append(' ').append(token);
+                depth += bracketDelta(token);
+                if (depth <= 0) {
+                    merged.add(pending.toString());
+                    pending = null;
+                }
+            }
+        }
+        if (pending != null) {
+            // Unclosed '[' — leave it for ItemPropertyArgument.parse to report clearly.
+            merged.add(pending.toString());
+        }
+        return merged.toArray(new String[0]);
+    }
+
+    private static int bracketDelta(String token) {
+        int delta = 0;
+        for (int i = 0; i < token.length(); i++) {
+            if (token.charAt(i) == '[') {
+                delta++;
+            } else if (token.charAt(i) == ']') {
+                delta--;
+            }
+        }
+        return delta;
     }
 
     private static void giveOrDrop(Player target, ItemStack item) {
@@ -498,10 +576,12 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         String version = plugin.getPluginMeta().getVersion();
         sender.sendMessage(Component.text("Stonewaker Relics v" + version, NamedTextColor.LIGHT_PURPLE));
         sender.sendMessage(Component.text(
-                "/stonewaker give relic <player|@selector> <tunnel|ascend|descend|excavate> [amount]",
+                "/stonewaker give relic <player|@selector> "
+                        + "<tunnel|ascend|descend|excavate>[stonewaker:dimensions={width:W,height:H,length:L}] [amount]",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text(
-                "/stonewaker give enchanted <player|@selector> <bridging|filling|ascending|descending> "
+                "/stonewaker give enchanted <player|@selector> "
+                        + "<bridging|filling|ascending|descending>[stonewaker:dimensions={width:W,height:H,length:L}] "
                         + "<material> [amount]",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/stonewaker cancel — cancel your active reaction",

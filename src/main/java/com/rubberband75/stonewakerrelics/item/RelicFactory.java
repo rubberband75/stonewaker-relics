@@ -1,5 +1,7 @@
 package com.rubberband75.stonewakerrelics.item;
 
+import com.rubberband75.stonewakerrelics.config.PatternShape;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -21,11 +23,17 @@ public final class RelicFactory {
     private final NamespacedKey itemTypeKey;
     private final NamespacedKey patternKey;
     private final NamespacedKey itemVersionKey;
+    private final NamespacedKey shapeWidthKey;
+    private final NamespacedKey shapeHeightKey;
+    private final NamespacedKey shapeLengthKey;
 
     public RelicFactory(JavaPlugin plugin) {
         this.itemTypeKey = new NamespacedKey(plugin, "item_type");
         this.patternKey = new NamespacedKey(plugin, "pattern");
         this.itemVersionKey = new NamespacedKey(plugin, "item_version");
+        this.shapeWidthKey = new NamespacedKey(plugin, "shape_width");
+        this.shapeHeightKey = new NamespacedKey(plugin, "shape_height");
+        this.shapeLengthKey = new NamespacedKey(plugin, "shape_length");
     }
 
     public ItemStack createRelic(RelicDefinition definition, int amount) {
@@ -33,17 +41,27 @@ public final class RelicFactory {
         item.editMeta(meta -> {
             meta.displayName(Component.text(definition.displayName(), definition.pattern().accentColor())
                     .decoration(TextDecoration.ITALIC, false));
-            meta.lore(List.of(
-                    loreLine(definition.pattern().description()),
-                    Component.empty(),
-                    Component.text("Hold in offhand while mining", NamedTextColor.DARK_GRAY)
-                            .decoration(TextDecoration.ITALIC, true)));
+            List<Component> lore = new ArrayList<>();
+            lore.add(loreLine(definition.pattern().description()));
+            if (definition.hasShapeOverride()) {
+                lore.add(loreLine(dimensionsText(definition.shapeOverride())));
+            }
+            lore.add(Component.empty());
+            lore.add(Component.text("Hold in offhand while mining", NamedTextColor.DARK_GRAY)
+                    .decoration(TextDecoration.ITALIC, true));
+            meta.lore(lore);
             meta.setMaxStackSize(MAX_STACK_SIZE);
             meta.setEnchantmentGlintOverride(true);
             PersistentDataContainer pdc = meta.getPersistentDataContainer();
             pdc.set(itemTypeKey, PersistentDataType.STRING, "RELIC");
             pdc.set(patternKey, PersistentDataType.STRING, definition.pattern().name());
             pdc.set(itemVersionKey, PersistentDataType.INTEGER, CURRENT_ITEM_VERSION);
+            if (definition.hasShapeOverride()) {
+                PatternShape shape = definition.shapeOverride();
+                pdc.set(shapeWidthKey, PersistentDataType.INTEGER, shape.width());
+                pdc.set(shapeHeightKey, PersistentDataType.INTEGER, shape.height());
+                pdc.set(shapeLengthKey, PersistentDataType.INTEGER, shape.length());
+            }
         });
         return item;
     }
@@ -63,10 +81,25 @@ public final class RelicFactory {
                 return Optional.empty();
             }
             RelicPattern pattern = RelicPattern.valueOf(patternName.toUpperCase(Locale.ROOT));
-            return Optional.of(new RelicDefinition(pattern));
+            return Optional.of(new RelicDefinition(pattern, readShapeOverride(pdc)));
         } catch (IllegalArgumentException ex) {
             return Optional.empty();
         }
+    }
+
+    /** {@code null} unless all three dimensions were stamped onto {@code pdc} by {@link #createRelic}. */
+    private PatternShape readShapeOverride(PersistentDataContainer pdc) {
+        Integer width = pdc.get(shapeWidthKey, PersistentDataType.INTEGER);
+        Integer height = pdc.get(shapeHeightKey, PersistentDataType.INTEGER);
+        Integer length = pdc.get(shapeLengthKey, PersistentDataType.INTEGER);
+        if (width == null || height == null || length == null) {
+            return null;
+        }
+        return new PatternShape(width, height, length);
+    }
+
+    private static String dimensionsText(PatternShape shape) {
+        return "Dimensions: " + shape.width() + " wide, " + shape.height() + " tall, " + shape.length() + " long";
     }
 
     private static Material materialFor(RelicPattern pattern) {

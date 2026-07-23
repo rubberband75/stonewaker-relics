@@ -278,8 +278,8 @@ change), so it still places, textures, and behaves as the real block.
 ## Commands and permissions
 
 ```
-/stonewaker give relic <player|@selector> <tunnel|ascend|descend|excavate> [amount]
-/stonewaker give enchanted <player|@selector> <bridging|filling|ascending|descending> <material> [amount]
+/stonewaker give relic <player|@selector> <tunnel|ascend|descend|excavate>[stonewaker:dimensions={width:W,height:H,length:L}] [amount]
+/stonewaker give enchanted <player|@selector> <bridging|filling|ascending|descending>[stonewaker:dimensions={width:W,height:H,length:L}] <material> [amount]
 /stonewaker cancel
 /stonewaker reload
 /stonewaker config vertical <auto|always-up|always-down>
@@ -301,6 +301,25 @@ name or a namespaced key (e.g. `cobblestone` or `minecraft:cobblestone`) — and
 Fill-enchanted blocks of it (amount clamped 1–64). Tab-completing the material suggests whatever's
 currently on `build.allowed-blocks`, but the command itself doesn't enforce that list — an admin
 can hand out an enchanted block of any placeable material this way.
+
+Either give can append an optional `[stonewaker:dimensions={...}]` suffix directly onto the
+`<pattern>` token — the dimensions describe the pattern's own geometry (same as `relics.*`/
+`enchantments.*` in config.yml, which are keyed by pattern, never by material), so the suffix
+lands there for both commands rather than on `<material>`. The compound accepts any of `width`,
+`height`, `length`; fields left out keep the pattern's currently configured value. Providing any
+field bakes a *fixed* shape onto that specific item — width/height/length are stamped once, at
+give-time, and stay exactly that size for the life of the item even if `/stonewaker config
+relic|enchantment` changes the pattern's default shape afterward. The item's lore shows the
+resulting dimensions whenever it carries one of these overrides. For example:
+
+```
+/stonewaker give relic @p tunnel[stonewaker:dimensions={width:3,height:12}] 1
+/stonewaker give enchanted @p ascending[stonewaker:dimensions={height: 12, width: 3}] minecraft:cobblestone 64
+```
+
+Spaces are allowed inside the `{...}` compound (the command reassembles bracket-spanning tokens
+before parsing); values outside sane bounds are silently clamped the same way `/stonewaker config
+relic|enchantment` clamps them, and width is still forced odd.
 
 | Permission | Default | Grants |
 | --- | --- | --- |

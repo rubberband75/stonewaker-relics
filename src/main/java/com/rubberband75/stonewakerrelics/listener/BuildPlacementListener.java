@@ -1,8 +1,8 @@
 package com.rubberband75.stonewakerrelics.listener;
 
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
+import com.rubberband75.stonewakerrelics.item.EnchantedBlockDefinition;
 import com.rubberband75.stonewakerrelics.item.EnchantedBlockFactory;
-import com.rubberband75.stonewakerrelics.item.EnchantmentPattern;
 import com.rubberband75.stonewakerrelics.reaction.ReactionManager;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -61,8 +61,8 @@ public final class BuildPlacementListener implements Listener {
         if (!player.hasPermission("stonewaker.use")) {
             return;
         }
-        Optional<EnchantmentPattern> pattern = enchantedBlockFactory.parse(event.getItemInHand());
-        if (pattern.isEmpty()) {
+        Optional<EnchantedBlockDefinition> definition = enchantedBlockFactory.parse(event.getItemInHand());
+        if (definition.isEmpty()) {
             return;
         }
         if (!manager.canStartBuild(player)) {
@@ -75,6 +75,6 @@ public final class BuildPlacementListener implements Listener {
         if (against == null) {
             return;
         }
-        manager.startBuild(player, pattern.get(), event.getBlock(), against);
+        manager.startBuild(player, definition.get(), event.getBlock(), against);
     }
 }

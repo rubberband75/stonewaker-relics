@@ -2,6 +2,7 @@ package com.rubberband75.stonewakerrelics.reaction;
 
 import com.rubberband75.stonewakerrelics.config.PatternShape;
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
+import com.rubberband75.stonewakerrelics.item.EnchantedBlockDefinition;
 import com.rubberband75.stonewakerrelics.item.EnchantedBlockFactory;
 import com.rubberband75.stonewakerrelics.item.EnchantmentPattern;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
@@ -159,7 +160,7 @@ public final class ReactionManager {
         VerticalPreference preference = playerPreferences.verticalPreference(player);
         BlockPosition companionOffset = ReactionPlanner.resolveCompanionOffset(
                 preference, originBlock.getY(), player.getLocation().getBlockY());
-        PatternShape shape = s.relicShapeFor(pattern);
+        PatternShape shape = definition.hasShapeOverride() ? definition.shapeOverride() : s.relicShapeFor(pattern);
         Set<BlockPosition> region = ReactionPlanner.regionForMine(
                 pattern, origin, direction, hitFace, companionOffset, shape);
         List<BlockPosition> adjacency = ReactionPlanner.adjacencyFor(ReactionPlanner.signForMine(pattern));
@@ -192,8 +193,10 @@ public final class ReactionManager {
      * staircase; see {@code RELICS.md} for why the pairing with each mining
      * pattern's own algorithm is deliberately "rotated."
      */
-    public void startBuild(Player player, EnchantmentPattern pattern, Block originBlock, BlockFace placedAgainstFace) {
+    public void startBuild(Player player, EnchantedBlockDefinition definition, Block originBlock,
+            BlockFace placedAgainstFace) {
         PluginSettings s = settings.get();
+        EnchantmentPattern pattern = definition.pattern();
 
         Vector look = player.getLocation().getDirection();
         BlockPosition direction = ReactionPlanner.resolveDirection(
@@ -203,7 +206,7 @@ public final class ReactionManager {
         VerticalPreference preference = playerPreferences.verticalPreference(player);
         BlockPosition companionOffset = ReactionPlanner.resolveCompanionOffset(
                 preference, originBlock.getY(), player.getLocation().getBlockY());
-        PatternShape shape = s.enchantmentShapeFor(pattern);
+        PatternShape shape = definition.hasShapeOverride() ? definition.shapeOverride() : s.enchantmentShapeFor(pattern);
         Set<BlockPosition> region = ReactionPlanner.regionForBuild(pattern, origin, direction, companionOffset, shape);
         List<BlockPosition> adjacency = ReactionPlanner.adjacencyFor(ReactionPlanner.signForBuild(pattern));
         int totalWaves = region.size();
