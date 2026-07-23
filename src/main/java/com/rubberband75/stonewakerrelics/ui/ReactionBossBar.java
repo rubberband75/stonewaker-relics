@@ -20,12 +20,13 @@ public final class ReactionBossBar {
         if (!settings.get().bossbarEnabled) {
             return;
         }
-        // A FILL job's relic was already spent at the anvil — labeling its
-        // boss bar "<Pattern> Relic" (MINE's wording) would misleadingly
-        // suggest one is still being consumed here.
-        String label = job.mode == ReactionJob.Mode.FILL
-                ? job.definition.pattern().displayName() + " Fill"
-                : job.definition.displayName();
+        // A BUILD job's relic was already spent at the anvil, so its own
+        // enchantment name (e.g. "Bridging") stands alone — no "<Pattern>
+        // Relic" wording, which would misleadingly suggest one is still
+        // being consumed here.
+        String label = job.mode == ReactionJob.Mode.BUILD
+                ? job.buildPattern.displayName()
+                : job.minePattern.displayName() + " Relic";
         BossBar bar = BossBar.bossBar(Component.text(label), 0.0f,
                 colorFor(job), BossBar.Overlay.PROGRESS);
         job.bossBar = bar;
@@ -51,13 +52,24 @@ public final class ReactionBossBar {
         job.bossBar = null;
     }
 
-    /** Keep in sync by hand with {@code RelicPattern#accentColor()} — same four colors. */
+    /**
+     * Keep in sync by hand with {@code RelicPattern#accentColor()} and
+     * {@code EnchantmentPattern#accentColor()} — same four colors, same
+     * pattern, in both Adventure color types.
+     */
     private static BossBar.Color colorFor(ReactionJob job) {
-        return switch (job.definition.pattern()) {
-            case TUNNEL -> BossBar.Color.GREEN;
-            case ASCEND -> BossBar.Color.WHITE;
-            case DESCEND -> BossBar.Color.BLUE;
-            case EXCAVATE -> BossBar.Color.RED;
-        };
+        return job.mode == ReactionJob.Mode.BUILD
+                ? switch (job.buildPattern) {
+                    case BRIDGING -> BossBar.Color.RED;
+                    case ASCENDING -> BossBar.Color.GREEN;
+                    case DESCENDING -> BossBar.Color.PURPLE;
+                    case FILLING -> BossBar.Color.BLUE;
+                }
+                : switch (job.minePattern) {
+                    case TUNNEL -> BossBar.Color.RED;
+                    case ASCEND -> BossBar.Color.GREEN;
+                    case DESCEND -> BossBar.Color.PURPLE;
+                    case EXCAVATE -> BossBar.Color.BLUE;
+                };
     }
 }

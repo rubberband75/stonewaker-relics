@@ -2,6 +2,7 @@ package com.rubberband75.stonewakerrelics.reaction;
 
 import com.rubberband75.stonewakerrelics.config.DirectionSource;
 import com.rubberband75.stonewakerrelics.config.PatternShape;
+import com.rubberband75.stonewakerrelics.item.EnchantmentPattern;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.player.VerticalPreference;
 import java.util.ArrayList;
@@ -14,12 +15,12 @@ import java.util.TreeMap;
 import org.bukkit.block.BlockFace;
 
 /**
- * Pure geometry: every pattern's region is {@code depth} columns stepping
- * forward along the mining direction, each column a {@code width x height}
- * cross-section centered on the mining line, shifting {@code yOffset} blocks
- * vertically per column — see {@link PatternShape} and {@link #buildRegion}.
- * No Bukkit types beyond enums, so everything here is unit-testable without
- * a server.
+ * Pure geometry: every pattern's region is built by one of two shared
+ * primitives, {@link #buildColumns} or {@link #buildRows} — see each for the
+ * formula. Which primitive a given relic (mining) or enchantment (building)
+ * pattern uses, and with what sign/origin offset, is decided by
+ * {@link #regionForMine}/{@link #regionForBuild}. No Bukkit types beyond
+ * enums, so everything here is unit-testable without a server.
  */
 public final class ReactionPlanner {
 
@@ -53,43 +54,82 @@ public final class ReactionPlanner {
     }
 
     /**
-     * Every relic's fixed legal footprint for this cast, computed once at
-     * cast time. Every wave's candidates are filtered to this set, so
-     * nothing outside the shape can ever be proposed. {@code hitFace} is
-     * only consulted for {@link RelicPattern#DESCEND}, to decide which row
-     * of its origin column the mined block occupies. {@code companionOffset}
-     * (see {@link #resolveCompanionOffset}) is only consulted for
-     * {@link RelicPattern#TUNNEL} and {@link RelicPattern#EXCAVATE}, to
-     * decide which end of the cross-section the mined block sits at.
+     * Every MINE pattern's fixed legal footprint for this cast, computed once
+     * at cast time. Tunnel/Excavate are flat columns, origin row picked by
+     * {@code companionOffset} (which end of the cross-section the mined block
+     * sits at). Ascend is a columns staircase climbing at cast time; its
+     * origin is always the bottom of column 0, except a hit from directly
+     * below skips to the second-from-bottom cell — see
+     * {@code RelicPattern#description()}'s screenshot in RELICS.md for why.
+     * Descend is a *rows* staircase (rotated 90 degrees from Ascend — see
+     * {@link #buildRows}); its origin is always the first cell of row 0,
+     * except a hit from any horizontal (side) face skips to the second cell.
      */
-    public static Set<BlockPosition> regionFor(RelicPattern pattern, BlockPosition origin,
+    public static Set<BlockPosition> regionForMine(RelicPattern pattern, BlockPosition origin,
             BlockPosition direction, BlockFace hitFace, BlockPosition companionOffset, PatternShape shape) {
-        int originRow = switch (pattern) {
-            case TUNNEL, EXCAVATE -> companionOffset.equals(UP) ? 0 : shape.height() - 1;
-            case ASCEND -> 0;
-            case DESCEND -> roleForHitFace(hitFace, shape.height());
+        return switch (pattern) {
+            case TUNNEL, EXCAVATE -> {
+                int originRow = companionOffset.equals(UP) ? 0 : shape.height() - 1;
+                yield buildColumns(origin, direction, shape, 0, originRow);
+            }
+            case ASCEND -> {
+                int originRow = hitFace == BlockFace.DOWN ? 1 : 0;
+                yield buildColumns(origin, direction, shape, 1, originRow);
+            }
+            case DESCEND -> {
+                int originCol = isHorizontal(hitFace) ? 1 : 0;
+                yield buildRows(origin, direction, shape, -1, originCol);
+            }
         };
-        return buildRegion(origin, direction, shape, originRow);
     }
 
     /**
-     * The shared shape builder every pattern uses: {@code shape.depth()}
-     * columns stepping forward from {@code origin} along {@code direction},
-     * each a {@code shape.width() x shape.height()} cross-section centered
-     * on the mining line, shifting {@code shape.yOffset()} blocks vertically
-     * per column (0 = flat, like Tunnel/Excavate; nonzero = a staircase,
-     * like Ascend/Descend). {@code originRow} is which row (0 = bottom) of
-     * column 0's cross-section the mined block itself occupies — the only
-     * thing that varies by *how* a pattern picks its origin, not by shape.
+     * Every BUILD pattern's fixed legal footprint for this cast — the
+     * "opposite" pairing of {@link #regionForMine}: Ascending is a *rows*
+     * staircase (Ascend's mining shape rotated), Descending is a *columns*
+     * staircase (Descend's mining shape rotated back). Bridging/Filling are
+     * flat columns, origin row picked by {@code companionOffset} exactly like
+     * their source relics' (Tunnel's/Excavate's) mining shape. Neither
+     * staircase enchantment varies its origin by hit face — there's no hit
+     * face for a placement, only a placed-against face, which only decides
+     * travel direction here (see {@code ReactionManager#startBuild}) — so
+     * Ascending always starts at the bottom of row 0's first cell, and
+     * Descending always starts at the top of column 0.
      */
-    public static Set<BlockPosition> buildRegion(BlockPosition origin, BlockPosition direction,
-            PatternShape shape, int originRow) {
+    public static Set<BlockPosition> regionForBuild(EnchantmentPattern pattern, BlockPosition origin,
+            BlockPosition direction, BlockPosition companionOffset, PatternShape shape) {
+        return switch (pattern) {
+            case BRIDGING, FILLING -> {
+                int originRow = companionOffset.equals(UP) ? 0 : shape.height() - 1;
+                yield buildColumns(origin, direction, shape, 0, originRow);
+            }
+            case ASCENDING -> buildRows(origin, direction, shape, 1, 0);
+            case DESCENDING -> buildColumns(origin, direction, shape, -1, shape.height() - 1);
+        };
+    }
+
+    /** Whether {@code hitFace} is one of the four horizontal faces (as opposed to up/down). */
+    private static boolean isHorizontal(BlockFace hitFace) {
+        return hitFace != BlockFace.UP && hitFace != BlockFace.DOWN;
+    }
+
+    /**
+     * {@code length} columns stepping forward along {@code direction}, each
+     * column a {@code width x height} cross-section centered on the travel
+     * line, shifting {@code sign} blocks vertically per column (0 = flat,
+     * like Tunnel/Excavate/Bridging/Filling; +1/-1 = a staircase climbing or
+     * sinking one block per step, like Ascend/Descending). {@code originRow}
+     * is which row (0 = bottom) of column 0's cross-section the origin block
+     * itself occupies.
+     */
+    public static Set<BlockPosition> buildColumns(BlockPosition origin, BlockPosition direction,
+            PatternShape shape, int sign, int originRow) {
         BlockPosition perp = new BlockPosition(-direction.z(), 0, direction.x());
         int sideSpan = (shape.width() - 1) / 2;
         LinkedHashSet<BlockPosition> region = new LinkedHashSet<>();
-        for (int k = 0; k < shape.depth(); k++) {
+        for (int k = 0; k < shape.length(); k++) {
             BlockPosition columnBase = origin.offset(direction.scale(k))
-                    .offset(UP.scale(shape.yOffset() * k - originRow));
+                    .offset(UP.scale(sign * k - originRow));
             for (int side = -sideSpan; side <= sideSpan; side++) {
                 BlockPosition row = columnBase.offset(perp.scale(side));
                 for (int h = 0; h < shape.height(); h++) {
@@ -101,51 +141,87 @@ public final class ReactionPlanner {
     }
 
     /**
-     * Which of a column's rows (0 = bottom) the mined block occupies,
-     * decided purely by which face was hit, so it's the same regardless of
-     * where the player is standing or how far along their own staircase
-     * they are: hit on top → bottom row; hit from below → top row; hit from
-     * the side (any horizontal face) → the middle row, rounding down for an
-     * even {@code height}. Every hit face maps to a valid row, so Descend
-     * always starts a reaction — there's no "unaligned, refuse" case.
+     * {@link #buildColumns} rotated 90 degrees: {@code height} rows
+     * stacking vertically instead of {@code length} columns stepping
+     * forward, each row a {@code width x length} cross-section (running
+     * along the travel direction instead of straight up) centered on the
+     * travel line, shifting {@code sign} blocks vertically *and* one block
+     * forward per row (0 = flat — unused in practice, since every current
+     * rows-based pattern climbs or sinks; +1/-1 = climbing/sinking, like
+     * Descend/Ascending). {@code originCol} is which cell (0 = first) of row
+     * 0 the origin block itself occupies.
      */
-    public static int roleForHitFace(BlockFace hitFace, int height) {
-        if (hitFace == BlockFace.UP) {
-            return 0;
+    public static Set<BlockPosition> buildRows(BlockPosition origin, BlockPosition direction,
+            PatternShape shape, int sign, int originCol) {
+        BlockPosition perp = new BlockPosition(-direction.z(), 0, direction.x());
+        int sideSpan = (shape.width() - 1) / 2;
+        LinkedHashSet<BlockPosition> region = new LinkedHashSet<>();
+        for (int i = 0; i < shape.height(); i++) {
+            BlockPosition rowBase = origin.offset(direction.scale(i - originCol))
+                    .offset(UP.scale(sign * i));
+            for (int side = -sideSpan; side <= sideSpan; side++) {
+                BlockPosition row = rowBase.offset(perp.scale(side));
+                for (int j = 0; j < shape.length(); j++) {
+                    region.add(row.offset(direction.scale(j)));
+                }
+            }
         }
-        if (hitFace == BlockFace.DOWN) {
-            return height - 1;
-        }
-        return (height - 1) / 2;
+        return region;
     }
 
     /**
-     * Which adjacency a pattern's region floods through; see
-     * {@link #regionBoundedWave}. A flat shape ({@code yOffset == 0}, like
-     * Tunnel/Excavate) is fully connected by face adjacency alone. A
-     * staircase shape shears diagonally column to column, so a column's
-     * cells are only edge-adjacent, not face-adjacent, to the next column's
-     * — face-only adjacency would need extra bridge hops to cross columns
-     * at all, so those need the full 26-neighbor set instead.
+     * Per-column (Ascend, Bridging, Descending, Tunnel, Excavate, Filling) or
+     * per-row (Descend, Ascending) vertical shift: 0 for every flat pattern,
+     * +1 for the two climbing patterns, -1 for the two sinking ones. Also
+     * what {@link #adjacencyFor} needs to pick face vs. full adjacency —
+     * a flood-fill correctness input, not just a geometry one.
      */
-    public static List<BlockPosition> adjacencyFor(PatternShape shape) {
-        return shape.yOffset() == 0 ? FACE_OFFSETS : ALL_NEIGHBOR_OFFSETS;
+    public static int signForMine(RelicPattern pattern) {
+        return switch (pattern) {
+            case ASCEND -> 1;
+            case DESCEND -> -1;
+            case TUNNEL, EXCAVATE -> 0;
+        };
+    }
+
+    /** Build-pattern counterpart to {@link #signForMine}. */
+    public static int signForBuild(EnchantmentPattern pattern) {
+        return switch (pattern) {
+            case ASCENDING -> 1;
+            case DESCENDING -> -1;
+            case BRIDGING, FILLING -> 0;
+        };
+    }
+
+    /**
+     * Which adjacency a pattern's region floods through, given that
+     * pattern's own {@code sign} (see {@link #signForMine}/
+     * {@link #signForBuild}). A flat shape ({@code sign == 0}) is fully
+     * connected by face adjacency alone. A staircase shape ({@code sign} =
+     * ±1, built by either {@link #buildColumns} or {@link #buildRows}) shears
+     * diagonally step to step, so consecutive steps are only edge-adjacent,
+     * not face-adjacent — face-only adjacency would need extra bridge hops
+     * to cross steps at all, so those need the full 26-neighbor set instead.
+     */
+    public static List<BlockPosition> adjacencyFor(int sign) {
+        return sign == 0 ? FACE_OFFSETS : ALL_NEIGHBOR_OFFSETS;
     }
 
     /**
      * Resolves a player's {@link VerticalPreference} into a concrete
-     * companion direction for Tunnel/Excavate. {@code ALWAYS_UP}/
-     * {@code ALWAYS_DOWN} are unconditional. {@code AUTO} compares the mined
-     * block's Y to the Y of the block the player's own feet occupy: mining
-     * at or above eye level opens downward, toward the player's own body;
-     * mining at or below foot level opens upward — so the result is always
-     * walkable from where the player is standing, regardless of aim.
+     * companion direction for Tunnel/Excavate (mining) and Bridging/Filling
+     * (building). {@code ALWAYS_UP}/{@code ALWAYS_DOWN} are unconditional.
+     * {@code AUTO} compares the origin block's Y to the Y of the block the
+     * player's own feet occupy: acting at or above eye level opens downward,
+     * toward the player's own body; acting at or below foot level opens
+     * upward — so the result is always walkable from where the player is
+     * standing, regardless of aim.
      */
-    public static BlockPosition resolveCompanionOffset(VerticalPreference preference, int minedY, int playerFeetY) {
+    public static BlockPosition resolveCompanionOffset(VerticalPreference preference, int originY, int playerFeetY) {
         return switch (preference) {
             case ALWAYS_UP -> UP;
             case ALWAYS_DOWN -> DOWN;
-            case AUTO -> minedY > playerFeetY ? DOWN : UP;
+            case AUTO -> originY > playerFeetY ? DOWN : UP;
         };
     }
 
@@ -155,8 +231,8 @@ public final class ReactionPlanner {
      * when the raytraced hit face was vertical (top or bottom of a block) —
      * e.g. the crosshair grazed the exposed top edge of a block that
      * protrudes from the wall — since that face carries no horizontal intent
-     * of its own to mine by. Every remaining pattern mines horizontally, so
-     * this fallback applies to all of them.
+     * of its own to mine by. Every pattern travels horizontally, so this
+     * fallback applies to all of them.
      */
     public static BlockPosition horizontalDirectionFromLook(double lookX, double lookZ) {
         return Math.abs(lookX) >= Math.abs(lookZ)
@@ -166,9 +242,9 @@ public final class ReactionPlanner {
 
     /**
      * Resolves a reaction's travel direction from {@code clickedFace} — the
-     * raytraced hit face for mining, or the placed-against face for filling
+     * raytraced hit face for mining, or the placed-against face for building
      * — per {@code source}. {@code BLOCK_FACE} takes the opposite of
-     * {@code clickedFace} (mining into the wall / filling outward past the
+     * {@code clickedFace} (mining into the wall / building outward past the
      * placed block), falling back to {@code lookX}/{@code lookZ} only when
      * that's vertical (no horizontal intent). {@code LOOK_DIRECTION} ignores
      * {@code clickedFace} entirely and always uses the look vector — the

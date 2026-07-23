@@ -1,5 +1,6 @@
 package com.rubberband75.stonewakerrelics.config;
 
+import com.rubberband75.stonewakerrelics.item.EnchantmentPattern;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.reaction.ToolCategory;
 import java.util.EnumMap;
@@ -20,9 +21,12 @@ public final class PluginSettings {
     public final boolean mustSneak;
     /** Where a mining reaction's travel direction comes from; see {@link DirectionSource}. */
     public final DirectionSource miningDirectionSource;
-    /** Where a fill reaction's travel direction comes from; see {@link DirectionSource}. */
-    public final DirectionSource fillDirectionSource;
-    public final Map<RelicPattern, PatternShape> patternShapes;
+    /** Where a build reaction's travel direction comes from; see {@link DirectionSource}. */
+    public final DirectionSource buildDirectionSource;
+    /** Each relic's own mining shape, keyed by {@code relics.*} in config.yml. */
+    public final Map<RelicPattern, PatternShape> relicShapes;
+    /** Each Fill-enchantment's build shape, keyed by {@code enchantments.*} in config.yml — independent of the relic's own mining shape. */
+    public final Map<EnchantmentPattern, PatternShape> enchantmentShapes;
     public final Map<GameMode, Boolean> gameModes;
     public final boolean worldsDefault;
     public final Map<String, Boolean> worldOverrides;
@@ -51,24 +55,31 @@ public final class PluginSettings {
     public final boolean protectBlockEntities;
     public final boolean protectLiquidNeighbors;
     public final Set<Material> unboundedMaterialDenylist;
-    public final boolean fillEnabled;
-    public final Set<Material> fillAllowedBlocks;
+    public final boolean buildEnabled;
+    public final Set<Material> buildAllowedBlocks;
 
     public final boolean debug;
 
     private PluginSettings(JavaPlugin plugin) {
         FileConfiguration c = plugin.getConfig();
 
-        Map<RelicPattern, PatternShape> shapes = new EnumMap<>(RelicPattern.class);
-        shapes.put(RelicPattern.TUNNEL, loadShape(c, "tunnel", 1, 2, 4, 0));
-        shapes.put(RelicPattern.ASCEND, loadShape(c, "ascend", 1, 3, 4, 1));
-        shapes.put(RelicPattern.DESCEND, loadShape(c, "descend", 1, 3, 4, -1));
-        shapes.put(RelicPattern.EXCAVATE, loadShape(c, "excavate", 3, 2, 3, 0));
-        this.patternShapes = shapes;
+        Map<RelicPattern, PatternShape> relics = new EnumMap<>(RelicPattern.class);
+        relics.put(RelicPattern.TUNNEL, loadShape(c, "relics.tunnel", 1, 2, 4));
+        relics.put(RelicPattern.ASCEND, loadShape(c, "relics.ascend", 1, 3, 4));
+        relics.put(RelicPattern.DESCEND, loadShape(c, "relics.descend", 1, 3, 4));
+        relics.put(RelicPattern.EXCAVATE, loadShape(c, "relics.excavate", 3, 2, 3));
+        this.relicShapes = relics;
+
+        Map<EnchantmentPattern, PatternShape> enchantments = new EnumMap<>(EnchantmentPattern.class);
+        enchantments.put(EnchantmentPattern.BRIDGING, loadShape(c, "enchantments.bridging", 1, 1, 4));
+        enchantments.put(EnchantmentPattern.FILLING, loadShape(c, "enchantments.filling", 3, 1, 3));
+        enchantments.put(EnchantmentPattern.ASCENDING, loadShape(c, "enchantments.ascending", 1, 4, 2));
+        enchantments.put(EnchantmentPattern.DESCENDING, loadShape(c, "enchantments.descending", 1, 2, 4));
+        this.enchantmentShapes = enchantments;
 
         this.mustSneak = c.getBoolean("activation.must-sneak", false);
         this.miningDirectionSource = loadDirectionSource(plugin, c, "direction.mining", DirectionSource.BLOCK_FACE);
-        this.fillDirectionSource = loadDirectionSource(plugin, c, "direction.fill", DirectionSource.LOOK_DIRECTION);
+        this.buildDirectionSource = loadDirectionSource(plugin, c, "direction.build", DirectionSource.LOOK_DIRECTION);
         Map<GameMode, Boolean> modes = new EnumMap<>(GameMode.class);
         for (GameMode mode : GameMode.values()) {
             boolean def = mode == GameMode.SURVIVAL || mode == GameMode.CREATIVE;
@@ -129,17 +140,17 @@ public final class PluginSettings {
             }
         }
         this.unboundedMaterialDenylist = denylist;
-        this.fillEnabled = c.getBoolean("fill.enabled", true);
-        Set<Material> fillMaterials = EnumSet.noneOf(Material.class);
-        for (String name : c.getStringList("fill.allowed-blocks")) {
+        this.buildEnabled = c.getBoolean("build.enabled", true);
+        Set<Material> buildMaterials = EnumSet.noneOf(Material.class);
+        for (String name : c.getStringList("build.allowed-blocks")) {
             Material material = Material.matchMaterial(name.trim());
             if (material != null) {
-                fillMaterials.add(material);
+                buildMaterials.add(material);
             } else {
-                plugin.getLogger().warning("Unknown material in fill allowed-blocks: " + name);
+                plugin.getLogger().warning("Unknown material in build allowed-blocks: " + name);
             }
         }
-        this.fillAllowedBlocks = fillMaterials;
+        this.buildAllowedBlocks = buildMaterials;
 
         this.debug = c.getBoolean("debug.enabled", false);
     }
@@ -156,18 +167,21 @@ public final class PluginSettings {
         return worldOverrides.getOrDefault(worldName, worldsDefault);
     }
 
-    public PatternShape shapeFor(RelicPattern pattern) {
-        return patternShapes.get(pattern);
+    public PatternShape relicShapeFor(RelicPattern pattern) {
+        return relicShapes.get(pattern);
     }
 
-    private static PatternShape loadShape(FileConfiguration c, String key,
-            int defWidth, int defHeight, int defDepth, int defYOffset) {
-        String base = "patterns." + key + ".";
+    public PatternShape enchantmentShapeFor(EnchantmentPattern pattern) {
+        return enchantmentShapes.get(pattern);
+    }
+
+    private static PatternShape loadShape(FileConfiguration c, String base,
+            int defWidth, int defHeight, int defLength) {
+        String prefix = base + ".";
         return new PatternShape(
-                c.getInt(base + "width", defWidth),
-                c.getInt(base + "height", defHeight),
-                c.getInt(base + "depth", defDepth),
-                c.getInt(base + "y-offset", defYOffset));
+                c.getInt(prefix + "width", defWidth),
+                c.getInt(prefix + "height", defHeight),
+                c.getInt(prefix + "length", defLength));
     }
 
     private static DirectionSource loadDirectionSource(JavaPlugin plugin, FileConfiguration c, String path,

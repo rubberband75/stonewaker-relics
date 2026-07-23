@@ -13,11 +13,12 @@ commands:
       /stonewaker cancel
       /stonewaker reload
       /stonewaker config vertical <auto|always-up|always-down>
-      /stonewaker config pattern <pattern> [width|height|depth|y-offset] [value]
+      /stonewaker config relic <pattern> [width|height|length] [value]
+      /stonewaker config enchantment <pattern> [width|height|length] [value]
       /stonewaker config debug <on|off>
-      /stonewaker config fill enabled <true|false>
+      /stonewaker config build enabled <true|false>
       /stonewaker config particles <true|false>
-      /stonewaker config direction <mining|fill> <block-face|look-direction>
+      /stonewaker config direction <mining|build> <block-face|look-direction>
 
 permissions:
   stonewaker.use:
@@ -26,8 +27,11 @@ permissions:
   stonewaker.command.give:
     description: Allows /stonewaker give
     default: op
-  stonewaker.command.config.pattern:
-    description: Allows /stonewaker config pattern
+  stonewaker.command.config.relic:
+    description: Allows /stonewaker config relic
+    default: op
+  stonewaker.command.config.enchantment:
+    description: Allows /stonewaker config enchantment
     default: op
   stonewaker.command.reload:
     description: Allows /stonewaker reload
@@ -35,8 +39,8 @@ permissions:
   stonewaker.command.config.debug:
     description: Allows /stonewaker config debug
     default: op
-  stonewaker.command.config.fill:
-    description: Allows /stonewaker config fill
+  stonewaker.command.config.build:
+    description: Allows /stonewaker config build
     default: op
   stonewaker.command.config.particles:
     description: Allows /stonewaker config particles

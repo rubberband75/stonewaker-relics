@@ -2,7 +2,8 @@ package com.rubberband75.stonewakerrelics.reaction;
 
 import com.rubberband75.stonewakerrelics.config.PatternShape;
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
-import com.rubberband75.stonewakerrelics.item.FillBlockFactory;
+import com.rubberband75.stonewakerrelics.item.EnchantedBlockFactory;
+import com.rubberband75.stonewakerrelics.item.EnchantmentPattern;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
@@ -42,7 +43,7 @@ public final class ReactionManager {
     private final Supplier<PluginSettings> settings;
     private final BlockEligibilityService eligibility;
     private final RelicFactory relicFactory;
-    private final FillBlockFactory fillBlockFactory;
+    private final EnchantedBlockFactory enchantedBlockFactory;
     private final PlayerPreferences playerPreferences;
     private final ReactionPreview preview;
     private final ReactionBossBar bossBars;
@@ -52,9 +53,9 @@ public final class ReactionManager {
      * tagging the physical item (relics in one stack must share identical
      * ItemMeta to stack at all, so per-item "spent" state would immediately
      * split the stack) — instead, "how many relics are spoken for" is simply
-     * how many of a player's entries here share that relic's definition; see
+     * how many of a player's entries here share that relic's pattern; see
      * {@link #canStart}. Actual consumption happens once per job, the moment
-     * its first secondary block successfully breaks or places; see
+     * its first secondary block successfully breaks; see
      * {@link #maybeConsumeRelic}.
      */
     private final Map<UUID, List<ReactionJob>> activeJobs = new HashMap<>();
@@ -65,13 +66,13 @@ public final class ReactionManager {
     private int globalBrokenThisTick;
 
     public ReactionManager(JavaPlugin plugin, Supplier<PluginSettings> settings,
-            BlockEligibilityService eligibility, RelicFactory relicFactory, FillBlockFactory fillBlockFactory,
-            PlayerPreferences playerPreferences) {
+            BlockEligibilityService eligibility, RelicFactory relicFactory,
+            EnchantedBlockFactory enchantedBlockFactory, PlayerPreferences playerPreferences) {
         this.plugin = plugin;
         this.settings = settings;
         this.eligibility = eligibility;
         this.relicFactory = relicFactory;
-        this.fillBlockFactory = fillBlockFactory;
+        this.enchantedBlockFactory = enchantedBlockFactory;
         this.playerPreferences = playerPreferences;
         this.preview = new ReactionPreview(settings);
         this.bossBars = new ReactionBossBar(settings);
@@ -81,7 +82,7 @@ public final class ReactionManager {
         return generatedBreakPlayers.contains(playerId);
     }
 
-    /** Guards {@code FillPlacementListener} against reacting to its own synthetic placements. */
+    /** Guards {@code BuildPlacementListener} against reacting to its own synthetic placements. */
     public boolean isGeneratedPlacement(UUID playerId) {
         return generatedPlacePlayers.contains(playerId);
     }
@@ -91,15 +92,15 @@ public final class ReactionManager {
      * {@code definition} right now: fewer than {@code max-concurrent-reactions}
      * already running, and at least one relic in the offhand stack not already
      * claimed by one of the player's own in-progress MINE reactions (see
-     * {@link #activeJobs}). Only MINE jobs count toward the reservation — FILL
-     * jobs never hold a physical relic at all (theirs was already spent at the
-     * anvil that made the Fill-enchanted block; see {@link #canStartFill}), so
-     * including them here would double-count against an offhand stack they
-     * never actually reserved from. Only jobs that haven't consumed their
-     * relic yet count as "reserved" — once a job's relic is actually consumed
-     * (see {@link #maybeConsumeRelic}), the offhand stack has already shrunk
-     * to reflect that, so counting it again here would double-charge the same
-     * relic.
+     * {@link #activeJobs}). Only MINE jobs count toward the reservation —
+     * BUILD jobs never hold a physical relic at all (theirs was already spent
+     * at the anvil that made the Fill-enchanted block; see
+     * {@link #canStartBuild}), so including them here would double-count
+     * against an offhand stack they never actually reserved from. Only jobs
+     * that haven't consumed their relic yet count as "reserved" — once a
+     * job's relic is actually consumed (see {@link #maybeConsumeRelic}), the
+     * offhand stack has already shrunk to reflect that, so counting it again
+     * here would double-charge the same relic.
      *
      * <p>Creative players skip the reservation check entirely: a creative
      * job's relic never actually gets consumed (see {@link #maybeConsumeRelic}),
@@ -121,30 +122,30 @@ public final class ReactionManager {
         }
         long reserved = jobs.stream()
                 .filter(job -> job.mode == ReactionJob.Mode.MINE
-                        && job.definition.equals(definition) && !job.relicConsumed)
+                        && job.minePattern == definition.pattern() && !job.relicConsumed)
                 .count();
         int available = player.getInventory().getItemInOffHand().getAmount();
         return reserved < available;
     }
 
     /**
-     * Whether {@code player} can start another FILL reaction right now: just
+     * Whether {@code player} can start another BUILD reaction right now: just
      * {@code max-concurrent-reactions}, shared with MINE jobs via the same
-     * {@link #activeJobs} count. No relic-reservation check applies — a FILL
+     * {@link #activeJobs} count. No relic-reservation check applies — a BUILD
      * job's relic was already spent when its Fill-enchanted block was made at
      * the anvil, so there's nothing left to reserve; the only remaining
      * resource is the enchanted stack in hand, which the placement/consumption
      * path (see {@link #placeOne}) already governs on its own.
      */
-    public boolean canStartFill(Player player) {
+    public boolean canStartBuild(Player player) {
         List<ReactionJob> jobs = activeJobs.getOrDefault(player.getUniqueId(), List.of());
         return jobs.size() < settings.get().maxConcurrentReactions;
     }
 
     /**
-     * {@code hitFace} must be non-null: every remaining pattern mines
-     * horizontally and needs a real raytraced face, both for direction and
-     * (for Descend) which row of its origin column the mined block occupies.
+     * {@code hitFace} must be non-null: every pattern mines horizontally and
+     * needs a real raytraced face, both for direction and (for Ascend/Descend)
+     * which cell of its origin column/row the mined block occupies.
      */
     public void start(Player player, RelicDefinition definition, Block originBlock, BlockFace hitFace) {
         PluginSettings s = settings.get();
@@ -158,16 +159,15 @@ public final class ReactionManager {
         VerticalPreference preference = playerPreferences.verticalPreference(player);
         BlockPosition companionOffset = ReactionPlanner.resolveCompanionOffset(
                 preference, originBlock.getY(), player.getLocation().getBlockY());
-        PatternShape shape = s.shapeFor(pattern);
-        Set<BlockPosition> region = ReactionPlanner.regionFor(
+        PatternShape shape = s.relicShapeFor(pattern);
+        Set<BlockPosition> region = ReactionPlanner.regionForMine(
                 pattern, origin, direction, hitFace, companionOffset, shape);
-        List<BlockPosition> adjacency = ReactionPlanner.adjacencyFor(shape);
+        List<BlockPosition> adjacency = ReactionPlanner.adjacencyFor(ReactionPlanner.signForMine(pattern));
         int totalWaves = region.size();
         int planned = Math.min(region.size(), s.maxBlocksPerReaction);
 
-        ReactionJob job = new ReactionJob(player.getUniqueId(), player.getWorld().getUID(),
-                origin, originBlock.getType(), direction, region, adjacency, definition, totalWaves, planned,
-                ReactionJob.Mode.MINE);
+        ReactionJob job = ReactionJob.forMine(player.getUniqueId(), player.getWorld().getUID(),
+                origin, originBlock.getType(), direction, region, adjacency, pattern, totalWaves, planned);
         activeJobs.computeIfAbsent(player.getUniqueId(), k -> new ArrayList<>()).add(job);
 
         job.task = Bukkit.getScheduler().runTaskTimer(plugin,
@@ -177,51 +177,45 @@ public final class ReactionManager {
     }
 
     /**
-     * Starts a fill reaction: {@code originBlock} is a Fill-enchanted block the
-     * player just placed normally (against {@code placedAgainstFace}), and the
-     * job continues placing more of the same material outward from there,
-     * drawn from the rest of that stack — see {@link #placeOne}. No relic is
-     * reserved or consumed here; it was already spent at the anvil that made
-     * the enchanted block (see {@code RelicAnvilListener}).
+     * Starts a build reaction: {@code originBlock} is a Fill-enchanted block
+     * the player just placed normally (against {@code placedAgainstFace}),
+     * and the job continues placing more of the same material outward from
+     * there, drawn from the rest of that stack — see {@link #placeOne}. No
+     * relic is reserved or consumed here; it was already spent at the anvil
+     * that made the enchanted block (see {@code RelicAnvilListener}).
      *
-     * <p>Reuses {@link ReactionPlanner#regionFor}, the exact same geometry
-     * {@link #start} (mining) uses, so Tunnel/Excavate flood-fill their full
-     * {@code width x height x depth} cavity — the same shape mining would
-     * carve — while Ascend/Descend force {@code height} to 1 first: a
-     * staircase is just the floor you walk on, not a carved cavity, so the
-     * mining-side height dimension doesn't apply to them here.
+     * <p>Every enchantment has its own independently-configured shape
+     * ({@code enchantments.*}, unrelated to its source relic's own mining
+     * shape) and its own dedicated geometry via
+     * {@link ReactionPlanner#regionForBuild} — Bridging/Filling are flat
+     * columns, Ascending is a rows staircase, Descending is a columns
+     * staircase; see {@code RELICS.md} for why the pairing with each mining
+     * pattern's own algorithm is deliberately "rotated."
      */
-    public void startFill(Player player, RelicPattern pattern, Block originBlock, BlockFace placedAgainstFace) {
+    public void startBuild(Player player, EnchantmentPattern pattern, Block originBlock, BlockFace placedAgainstFace) {
         PluginSettings s = settings.get();
 
         Vector look = player.getLocation().getDirection();
         BlockPosition direction = ReactionPlanner.resolveDirection(
-                s.fillDirectionSource, placedAgainstFace, look.getX(), look.getZ());
+                s.buildDirectionSource, placedAgainstFace, look.getX(), look.getZ());
 
         BlockPosition origin = BlockPosition.of(originBlock);
-        PatternShape shape = s.shapeFor(pattern);
-        boolean floorOnly = pattern == RelicPattern.ASCEND || pattern == RelicPattern.DESCEND;
-        PatternShape effectiveShape = floorOnly
-                ? new PatternShape(shape.width(), 1, shape.depth(), shape.yOffset())
-                : shape;
         VerticalPreference preference = playerPreferences.verticalPreference(player);
         BlockPosition companionOffset = ReactionPlanner.resolveCompanionOffset(
                 preference, originBlock.getY(), player.getLocation().getBlockY());
-        Set<BlockPosition> region = ReactionPlanner.regionFor(
-                pattern, origin, direction, placedAgainstFace, companionOffset, effectiveShape);
-        List<BlockPosition> adjacency = ReactionPlanner.adjacencyFor(effectiveShape);
+        PatternShape shape = s.enchantmentShapeFor(pattern);
+        Set<BlockPosition> region = ReactionPlanner.regionForBuild(pattern, origin, direction, companionOffset, shape);
+        List<BlockPosition> adjacency = ReactionPlanner.adjacencyFor(ReactionPlanner.signForBuild(pattern));
         int totalWaves = region.size();
         int planned = Math.min(region.size(), s.maxBlocksPerReaction);
 
-        RelicDefinition definition = new RelicDefinition(pattern);
-        ReactionJob job = new ReactionJob(player.getUniqueId(), player.getWorld().getUID(),
-                origin, originBlock.getType(), direction, region, adjacency, definition, totalWaves, planned,
-                ReactionJob.Mode.FILL);
+        ReactionJob job = ReactionJob.forBuild(player.getUniqueId(), player.getWorld().getUID(),
+                origin, originBlock.getType(), direction, region, adjacency, pattern, totalWaves, planned);
         activeJobs.computeIfAbsent(player.getUniqueId(), k -> new ArrayList<>()).add(job);
 
         job.task = Bukkit.getScheduler().runTaskTimer(plugin,
                 () -> tick(job), s.initialPreviewDelayTicks, 1L);
-        debug(job, "fill started (" + pattern.displayName() + " Fill, waves=" + totalWaves
+        debug(job, "build started (" + pattern.displayName() + ", waves=" + totalWaves
                 + ", planned=" + planned + ")");
     }
 
@@ -254,11 +248,11 @@ public final class ReactionManager {
 
     private void verifyOrigin(ReactionJob job, Player player, World world) {
         Block origin = job.origin.toBlock(world);
-        boolean verified = job.mode == ReactionJob.Mode.FILL
+        boolean verified = job.mode == ReactionJob.Mode.BUILD
                 ? origin.getType() == job.originMaterial
                 : origin.getType() != job.originMaterial;
         if (!verified) {
-            cleanup(job, job.mode == ReactionJob.Mode.FILL
+            cleanup(job, job.mode == ReactionJob.Mode.BUILD
                     ? "origin block was not placed (synthetic or reverted placement)"
                     : "origin block was not removed (synthetic or reverted break)");
             return;
@@ -287,11 +281,11 @@ public final class ReactionManager {
                 job.adjacency);
         job.visited.addAll(candidates);
         ItemStack mainHand = player.getInventory().getItemInMainHand();
-        boolean filling = job.mode == ReactionJob.Mode.FILL;
+        boolean building = job.mode == ReactionJob.Mode.BUILD;
         List<BlockPosition> eligible = new ArrayList<>(candidates.size());
         for (BlockPosition pos : candidates) {
-            boolean ok = filling
-                    ? isFillPlaceable(world, pos, mainHand, job)
+            boolean ok = building
+                    ? isBuildPlaceable(world, pos, mainHand, job)
                     : eligibility.isEligible(world, pos, mainHand);
             if (ok) {
                 eligible.add(pos);
@@ -328,7 +322,7 @@ public final class ReactionManager {
         job.phase = ReactionJob.Phase.PREVIEW;
 
         preview.beginWave(job, world, waveAll);
-        // Fill blocks don't exist yet at wave start — nothing to crack, same
+        // Build blocks don't exist yet at wave start — nothing to crack, same
         // reasoning as tickPreview's MINE-only guard below.
         if (job.mode == ReactionJob.Mode.MINE) {
             preview.sendProgress(job, world, waveAll, previewProgress(0, s.waveDelayTicks));
@@ -340,7 +334,7 @@ public final class ReactionManager {
     private void tickPreview(ReactionJob job, World world) {
         PluginSettings s = settings.get();
         job.previewElapsed++;
-        // Fill blocks don't exist yet at this point, so there's nothing to
+        // Build blocks don't exist yet at this point, so there's nothing to
         // crack a preview onto — they get their own crack-and-heal animation
         // after being placed instead; see placeOne/advanceFades. The pacing
         // (wave-delay-ticks pause before the ring loop starts) still applies
@@ -374,7 +368,7 @@ public final class ReactionManager {
         int attempts = 0;
         while (attempts < budget && !job.ringQueue.isEmpty() && !job.finished) {
             BlockPosition pos = job.ringQueue.poll();
-            attempts += job.mode == ReactionJob.Mode.FILL
+            attempts += job.mode == ReactionJob.Mode.BUILD
                     ? placeOne(job, player, world, pos)
                     : breakOne(job, player, world, pos);
         }
@@ -430,36 +424,36 @@ public final class ReactionManager {
     }
 
     /**
-     * Whether a FILL job may place at {@code pos} right now: the position
+     * Whether a BUILD job may place at {@code pos} right now: the position
      * itself must be open ({@link BlockEligibilityService#isPlaceableLocation})
      * and {@code mainHand} must still be a Fill-enchanted block matching this
-     * job's own pattern and material — a stack the player switched away from,
-     * or one that's simply run out, no longer matches.
+     * job's own enchantment pattern and material — a stack the player
+     * switched away from, or one that's simply run out, no longer matches.
      */
-    private boolean isFillPlaceable(World world, BlockPosition pos, ItemStack mainHand, ReactionJob job) {
-        return fillBlockFactory.matches(mainHand, job.definition.pattern(), job.originMaterial)
+    private boolean isBuildPlaceable(World world, BlockPosition pos, ItemStack mainHand, ReactionJob job) {
+        return enchantedBlockFactory.matches(mainHand, job.buildPattern, job.originMaterial)
                 && eligibility.isPlaceableLocation(world, pos);
     }
 
     /**
-     * Places one fill block, mirroring {@link #breakOne}'s structure and
+     * Places one build block, mirroring {@link #breakOne}'s structure and
      * tick/budget pacing exactly: same per-tick budget accounting, same
      * "revalidate right before acting" and "main hand governs every reaction"
      * rules, just inverted (placing material instead of removing rock). Fires
      * a real {@link BlockPlaceEvent} so other plugins' protection checks see
      * and can cancel each placement, same as {@code Player#breakBlock} already
      * lets them see and cancel every secondary break. Never touches a relic —
-     * a FILL job's relic was already spent at the anvil that made the
-     * Fill-enchanted block in the first place; see {@link #startFill}.
+     * a BUILD job's relic was already spent at the anvil that made the
+     * Fill-enchanted block in the first place; see {@link #startBuild}.
      */
     private int placeOne(ReactionJob job, Player player, World world, BlockPosition pos) {
         ItemStack mainHand = player.getInventory().getItemInMainHand();
-        if (!fillBlockFactory.matches(mainHand, job.definition.pattern(), job.originMaterial)) {
-            cancelFor(job.playerId, "fill material no longer allowed");
+        if (!enchantedBlockFactory.matches(mainHand, job.buildPattern, job.originMaterial)) {
+            cancelFor(job.playerId, "build material no longer allowed");
             return 0;
         }
         if (mainHand.getAmount() <= 0) {
-            cancelFor(job.playerId, "out of fill material");
+            cancelFor(job.playerId, "out of build material");
             return 0;
         }
         if (!eligibility.isPlaceableLocation(world, pos)) {
@@ -500,7 +494,7 @@ public final class ReactionManager {
     }
 
     /**
-     * Placed fill blocks show up cracked and heal back to clean over
+     * Placed build blocks show up cracked and heal back to clean over
      * {@code waveDelayTicks} ticks — run every tick regardless of phase so a
      * block keeps healing even while later rings or waves are still in
      * progress. No-op for mining jobs, which never populate {@code fadeTicksElapsed}.
@@ -529,7 +523,7 @@ public final class ReactionManager {
      * Creative players never lose the blocks/items they interact with in
      * vanilla; relics follow the same rule and are never consumed there.
      * Otherwise consumes exactly once per job, the first time this is called
-     * with a successful secondary break or placement.
+     * with a successful secondary break.
      */
     private void maybeConsumeRelic(ReactionJob job, Player player) {
         if (!job.relicConsumed && player.getGameMode() != GameMode.CREATIVE) {
@@ -540,7 +534,7 @@ public final class ReactionManager {
 
     private void completeWave(ReactionJob job, Player player, World world) {
         for (BlockPosition pos : job.currentWaveAll) {
-            // A fill block that just placed is still fading via advanceFades()
+            // A build block that just placed is still fading via advanceFades()
             // (see the field's own javadoc) — clearing its overlay here would cut
             // that heal animation short. advanceFades() clears it itself once done.
             if (!job.fadeTicksElapsed.containsKey(pos)) {
@@ -628,16 +622,16 @@ public final class ReactionManager {
     /**
      * Relics are one-time use, but only once the reaction proves out: this
      * runs from {@link #maybeConsumeRelic} the moment a job's first secondary
-     * block successfully breaks or places, not at job end. An origin block
-     * whose chain immediately dead-ends (no eligible neighbors at all) never
-     * calls this, so the relic is never touched — a one-time buffer against
-     * wasting a relic on a spot that can't actually chain. Checks the
-     * offhand first — the common case — but the relic may have already been
-     * moved elsewhere by the time this runs (swapping hands no longer
-     * cancels the reaction), so this falls back to searching the rest of
-     * the inventory (main hand included) for a matching stack. If it's gone
-     * entirely (dropped, given away), there's nothing left to consume and
-     * this is a no-op.
+     * block successfully breaks, not at job end. An origin block whose chain
+     * immediately dead-ends (no eligible neighbors at all) never calls this,
+     * so the relic is never touched — a one-time buffer against wasting a
+     * relic on a spot that can't actually chain. Checks the offhand first —
+     * the common case — but the relic may have already been moved elsewhere
+     * by the time this runs (swapping hands no longer cancels the reaction),
+     * so this falls back to searching the rest of the inventory (main hand
+     * included) for a matching stack. If it's gone entirely (dropped, given
+     * away), there's nothing left to consume and this is a no-op. MINE jobs
+     * only — see {@link #maybeConsumeRelic}'s only caller.
      */
     private void consumeRelic(ReactionJob job) {
         Player player = Bukkit.getPlayer(job.playerId);
@@ -645,22 +639,22 @@ public final class ReactionManager {
             return;
         }
         PlayerInventory inventory = player.getInventory();
-        if (consumeIfMatches(job.definition, inventory.getItemInOffHand(), inventory::setItemInOffHand)) {
+        if (consumeIfMatches(job.minePattern, inventory.getItemInOffHand(), inventory::setItemInOffHand)) {
             return;
         }
         ItemStack[] contents = inventory.getStorageContents();
         for (int slot = 0; slot < contents.length; slot++) {
             int s = slot;
-            if (consumeIfMatches(job.definition, contents[slot], item -> inventory.setItem(s, item))) {
+            if (consumeIfMatches(job.minePattern, contents[slot], item -> inventory.setItem(s, item))) {
                 return;
             }
         }
     }
 
-    /** Returns true (and consumes one) if {@code stack} matches {@code definition}. */
-    private boolean consumeIfMatches(RelicDefinition definition, ItemStack stack, Consumer<ItemStack> setter) {
+    /** Returns true (and consumes one) if {@code stack} is a relic matching {@code pattern}. */
+    private boolean consumeIfMatches(RelicPattern pattern, ItemStack stack, Consumer<ItemStack> setter) {
         Optional<RelicDefinition> parsed = relicFactory.parse(stack);
-        if (parsed.isEmpty() || !parsed.get().equals(definition)) {
+        if (parsed.isEmpty() || parsed.get().pattern() != pattern) {
             return false;
         }
         if (stack.getAmount() <= 1) {

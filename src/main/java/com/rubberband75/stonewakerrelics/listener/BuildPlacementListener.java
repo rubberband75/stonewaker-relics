@@ -1,8 +1,8 @@
 package com.rubberband75.stonewakerrelics.listener;
 
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
-import com.rubberband75.stonewakerrelics.item.FillBlockFactory;
-import com.rubberband75.stonewakerrelics.item.RelicPattern;
+import com.rubberband75.stonewakerrelics.item.EnchantedBlockFactory;
+import com.rubberband75.stonewakerrelics.item.EnchantmentPattern;
 import com.rubberband75.stonewakerrelics.reaction.ReactionManager;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -14,28 +14,28 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockPlaceEvent;
 
 /**
- * Every pattern's other activation: place a Fill-enchanted block — made at an
+ * Every enchantment's activation: place a Fill-enchanted block — made at an
  * anvil from a relic plus a whitelisted material stack, see
  * {@link com.rubberband75.stonewakerrelics.listener.RelicAnvilListener} and
- * {@link FillBlockFactory} — and the reaction keeps placing more of the same
- * block outward from there, flood-filling the pattern's shape with material
- * drawn from the rest of that same stack. No offhand relic is involved here
- * at all; the relic behind this stack was already spent at the anvil that
- * enchanted it. Mirrors {@link MiningListener}'s gate order and gesture
- * exactly, just off {@link BlockPlaceEvent} instead of a block break. Gated
- * server-wide by {@code fill.enabled} (default {@code true}) — there's no
- * permission for this, only the config toggle.
+ * {@link EnchantedBlockFactory} — and the reaction keeps placing more of the
+ * same block outward from there, flood-filling the enchantment's own shape
+ * with material drawn from the rest of that same stack. No offhand relic is
+ * involved here at all; the relic behind this stack was already spent at the
+ * anvil that enchanted it. Mirrors {@link MiningListener}'s gate order and
+ * gesture exactly, just off {@link BlockPlaceEvent} instead of a block break.
+ * Gated server-wide by {@code build.enabled} (default {@code true}) — there's
+ * no permission for this, only the config toggle.
  */
-public final class FillPlacementListener implements Listener {
+public final class BuildPlacementListener implements Listener {
 
     private final Supplier<PluginSettings> settings;
-    private final FillBlockFactory fillBlockFactory;
+    private final EnchantedBlockFactory enchantedBlockFactory;
     private final ReactionManager manager;
 
-    public FillPlacementListener(Supplier<PluginSettings> settings, FillBlockFactory fillBlockFactory,
+    public BuildPlacementListener(Supplier<PluginSettings> settings, EnchantedBlockFactory enchantedBlockFactory,
             ReactionManager manager) {
         this.settings = settings;
-        this.fillBlockFactory = fillBlockFactory;
+        this.enchantedBlockFactory = enchantedBlockFactory;
         this.manager = manager;
     }
 
@@ -46,7 +46,7 @@ public final class FillPlacementListener implements Listener {
             return;
         }
         PluginSettings s = settings.get();
-        if (!s.fillEnabled) {
+        if (!s.buildEnabled) {
             return;
         }
         if (player.isSneaking() != s.mustSneak) {
@@ -61,11 +61,11 @@ public final class FillPlacementListener implements Listener {
         if (!player.hasPermission("stonewaker.use")) {
             return;
         }
-        Optional<RelicPattern> pattern = fillBlockFactory.parse(event.getItemInHand());
+        Optional<EnchantmentPattern> pattern = enchantedBlockFactory.parse(event.getItemInHand());
         if (pattern.isEmpty()) {
             return;
         }
-        if (!manager.canStartFill(player)) {
+        if (!manager.canStartBuild(player)) {
             return;
         }
         // BlockPlaceEvent has no getBlockFace(); derive it from which face of the
@@ -75,6 +75,6 @@ public final class FillPlacementListener implements Listener {
         if (against == null) {
             return;
         }
-        manager.startFill(player, pattern.get(), event.getBlock(), against);
+        manager.startBuild(player, pattern.get(), event.getBlock(), against);
     }
 }

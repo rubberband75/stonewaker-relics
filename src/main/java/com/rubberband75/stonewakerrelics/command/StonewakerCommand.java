@@ -3,6 +3,7 @@ package com.rubberband75.stonewakerrelics.command;
 import com.rubberband75.stonewakerrelics.StonewakerRelicsPlugin;
 import com.rubberband75.stonewakerrelics.config.DirectionSource;
 import com.rubberband75.stonewakerrelics.config.PatternShape;
+import com.rubberband75.stonewakerrelics.item.EnchantmentPattern;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.player.PlayerPreferences;
@@ -24,7 +25,7 @@ import org.bukkit.inventory.ItemStack;
 
 public final class StonewakerCommand implements CommandExecutor, TabCompleter {
 
-    private static final List<String> PATTERN_FIELDS = List.of("width", "height", "depth", "y-offset");
+    private static final List<String> SHAPE_FIELDS = List.of("width", "height", "length");
 
     private final StonewakerRelicsPlugin plugin;
 
@@ -54,10 +55,11 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             return;
         }
         switch (args[1].toLowerCase(Locale.ROOT)) {
-            case "pattern" -> handlePattern(sender, args);
+            case "relic" -> handleRelic(sender, args);
+            case "enchantment" -> handleEnchantment(sender, args);
             case "vertical" -> handleVertical(sender, args);
             case "debug" -> handleDebug(sender, args);
-            case "fill" -> handleFill(sender, args);
+            case "build" -> handleBuild(sender, args);
             case "particles" -> handleParticles(sender, args);
             case "direction" -> handleDirection(sender, args);
             default -> sendConfigHelp(sender);
@@ -66,7 +68,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
 
     private void sendConfigHelp(CommandSender sender) {
         sender.sendMessage(Component.text(
-                "Usage: /stonewaker config <pattern|vertical|debug|fill|particles|direction> ...",
+                "Usage: /stonewaker config <relic|enchantment|vertical|debug|build|particles|direction> ...",
                 NamedTextColor.RED));
     }
 
@@ -204,35 +206,35 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         };
     }
 
-    private void handlePattern(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("stonewaker.command.config.pattern")) {
+    private void handleRelic(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("stonewaker.command.config.relic")) {
             sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
             return;
         }
         if (args.length < 3) {
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker config pattern <tunnel|ascend|descend|excavate> "
-                            + "[width|height|depth|y-offset] [value]",
+                    "Usage: /stonewaker config relic <tunnel|ascend|descend|excavate> "
+                            + "[width|height|length] [value]",
                     NamedTextColor.RED));
             return;
         }
         RelicPattern pattern = parseEnum(RelicPattern.class, args[2]);
         if (pattern == null) {
-            sender.sendMessage(Component.text("Unknown pattern.", NamedTextColor.RED));
+            sender.sendMessage(Component.text("Unknown relic.", NamedTextColor.RED));
             return;
         }
         if (args.length < 5) {
-            sender.sendMessage(Component.text(describeShape(pattern, plugin.settings().shapeFor(pattern)),
+            sender.sendMessage(Component.text(describeShape(pattern.displayName(), plugin.settings().relicShapeFor(pattern)),
                     NamedTextColor.GRAY));
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker config pattern <pattern> <width|height|depth|y-offset> <value>",
+                    "Usage: /stonewaker config relic <pattern> <width|height|length> <value>",
                     NamedTextColor.GRAY));
             return;
         }
         String field = args[3].toLowerCase(Locale.ROOT);
-        if (!PATTERN_FIELDS.contains(field)) {
+        if (!SHAPE_FIELDS.contains(field)) {
             sender.sendMessage(Component.text(
-                    "Unknown field. Use width, height, depth, or y-offset.", NamedTextColor.RED));
+                    "Unknown field. Use width, height, or length.", NamedTextColor.RED));
             return;
         }
         Integer requested = parseIntOrNull(args[4]);
@@ -240,28 +242,73 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Value must be a whole number.", NamedTextColor.RED));
             return;
         }
-        plugin.savePatternShapeField(pattern, field, requested);
-        PatternShape updated = plugin.settings().shapeFor(pattern);
+        plugin.saveRelicShapeField(pattern, field, requested);
+        PatternShape updated = plugin.settings().relicShapeFor(pattern);
         int actual = shapeField(updated, field);
         String adjusted = actual == requested ? "" : " (adjusted from " + requested + ")";
         sender.sendMessage(Component.text(
                 pattern.displayName() + " " + field + " set to " + actual + adjusted + ". "
-                        + describeShape(pattern, updated),
+                        + describeShape(pattern.displayName(), updated),
                 NamedTextColor.GREEN));
     }
 
-    private static String describeShape(RelicPattern pattern, PatternShape shape) {
-        return pattern.displayName() + ": width=" + shape.width() + " height=" + shape.height()
-                + " depth=" + shape.depth() + " y-offset=" + shape.yOffset()
-                + " (" + shape.totalBlocks() + " blocks total)";
+    private void handleEnchantment(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("stonewaker.command.config.enchantment")) {
+            sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage(Component.text(
+                    "Usage: /stonewaker config enchantment <bridging|filling|ascending|descending> "
+                            + "[width|height|length] [value]",
+                    NamedTextColor.RED));
+            return;
+        }
+        EnchantmentPattern pattern = parseEnum(EnchantmentPattern.class, args[2]);
+        if (pattern == null) {
+            sender.sendMessage(Component.text("Unknown enchantment.", NamedTextColor.RED));
+            return;
+        }
+        if (args.length < 5) {
+            sender.sendMessage(Component.text(
+                    describeShape(pattern.displayName(), plugin.settings().enchantmentShapeFor(pattern)),
+                    NamedTextColor.GRAY));
+            sender.sendMessage(Component.text(
+                    "Usage: /stonewaker config enchantment <pattern> <width|height|length> <value>",
+                    NamedTextColor.GRAY));
+            return;
+        }
+        String field = args[3].toLowerCase(Locale.ROOT);
+        if (!SHAPE_FIELDS.contains(field)) {
+            sender.sendMessage(Component.text(
+                    "Unknown field. Use width, height, or length.", NamedTextColor.RED));
+            return;
+        }
+        Integer requested = parseIntOrNull(args[4]);
+        if (requested == null) {
+            sender.sendMessage(Component.text("Value must be a whole number.", NamedTextColor.RED));
+            return;
+        }
+        plugin.saveEnchantmentShapeField(pattern, field, requested);
+        PatternShape updated = plugin.settings().enchantmentShapeFor(pattern);
+        int actual = shapeField(updated, field);
+        String adjusted = actual == requested ? "" : " (adjusted from " + requested + ")";
+        sender.sendMessage(Component.text(
+                pattern.displayName() + " " + field + " set to " + actual + adjusted + ". "
+                        + describeShape(pattern.displayName(), updated),
+                NamedTextColor.GREEN));
+    }
+
+    private static String describeShape(String name, PatternShape shape) {
+        return name + ": width=" + shape.width() + " height=" + shape.height()
+                + " length=" + shape.length() + " (" + shape.totalBlocks() + " blocks total)";
     }
 
     private static int shapeField(PatternShape shape, String field) {
         return switch (field) {
             case "width" -> shape.width();
             case "height" -> shape.height();
-            case "depth" -> shape.depth();
-            default -> shape.yOffset();
+            default -> shape.length();
         };
     }
 
@@ -290,22 +337,22 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
                 NamedTextColor.GREEN));
     }
 
-    private void handleFill(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("stonewaker.command.config.fill")) {
+    private void handleBuild(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("stonewaker.command.config.build")) {
             sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
             return;
         }
         if (args.length < 3 || !args[2].equalsIgnoreCase("enabled")) {
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker config fill enabled <true|false>", NamedTextColor.RED));
+                    "Usage: /stonewaker config build enabled <true|false>", NamedTextColor.RED));
             return;
         }
         if (args.length < 4) {
             sender.sendMessage(Component.text(
-                    "Filling is currently " + (plugin.settings().fillEnabled ? "enabled" : "disabled") + ".",
+                    "Building is currently " + (plugin.settings().buildEnabled ? "enabled" : "disabled") + ".",
                     NamedTextColor.GRAY));
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker config fill enabled <true|false>", NamedTextColor.GRAY));
+                    "Usage: /stonewaker config build enabled <true|false>", NamedTextColor.GRAY));
             return;
         }
         Boolean value = parseBoolOrNull(args[3]);
@@ -313,9 +360,9 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Value must be true or false.", NamedTextColor.RED));
             return;
         }
-        plugin.saveFillEnabled(value);
+        plugin.saveBuildEnabled(value);
         sender.sendMessage(Component.text(
-                "Filling " + (value ? "enabled" : "disabled") + ".", NamedTextColor.GREEN));
+                "Building " + (value ? "enabled" : "disabled") + ".", NamedTextColor.GREEN));
     }
 
     private void handleParticles(CommandSender sender, String[] args) {
@@ -348,22 +395,22 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             return;
         }
         boolean mining = args.length >= 3 && args[2].equalsIgnoreCase("mining");
-        boolean fill = args.length >= 3 && args[2].equalsIgnoreCase("fill");
-        if (!mining && !fill) {
+        boolean build = args.length >= 3 && args[2].equalsIgnoreCase("build");
+        if (!mining && !build) {
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker config direction <mining|fill> [block-face|look-direction]",
+                    "Usage: /stonewaker config direction <mining|build> [block-face|look-direction]",
                     NamedTextColor.RED));
             return;
         }
         if (args.length < 4) {
             DirectionSource current = mining
                     ? plugin.settings().miningDirectionSource
-                    : plugin.settings().fillDirectionSource;
+                    : plugin.settings().buildDirectionSource;
             sender.sendMessage(Component.text(
-                    (mining ? "Mining" : "Fill") + " direction source: " + current.argument(),
+                    (mining ? "Mining" : "Build") + " direction source: " + current.argument(),
                     NamedTextColor.GRAY));
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker config direction <mining|fill> <block-face|look-direction>",
+                    "Usage: /stonewaker config direction <mining|build> <block-face|look-direction>",
                     NamedTextColor.GRAY));
             return;
         }
@@ -375,7 +422,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         }
         plugin.saveDirectionSource(mining, chosen);
         sender.sendMessage(Component.text(
-                (mining ? "Mining" : "Fill") + " direction source set to " + chosen.argument() + ".",
+                (mining ? "Mining" : "Build") + " direction source set to " + chosen.argument() + ".",
                 NamedTextColor.GREEN));
     }
 
@@ -392,17 +439,20 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
                 "/stonewaker config vertical <auto|always-up|always-down> — which way Tunnel/Excavate open",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text(
-                "/stonewaker config pattern <pattern> [width|height|depth|y-offset] [value] — view or resize a relic",
+                "/stonewaker config relic <pattern> [width|height|length] [value] — view or resize a relic's mining shape",
+                NamedTextColor.GRAY));
+        sender.sendMessage(Component.text(
+                "/stonewaker config enchantment <pattern> [width|height|length] [value] — view or resize a Fill-enchantment's build shape",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/stonewaker config debug <on|off>", NamedTextColor.GRAY));
         sender.sendMessage(Component.text(
-                "/stonewaker config fill enabled <true|false> — toggle placing Fill-enchanted blocks",
+                "/stonewaker config build enabled <true|false> — toggle placing Fill-enchanted blocks",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text(
                 "/stonewaker config particles <true|false> — toggle the per-block reaction particle burst",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text(
-                "/stonewaker config direction <mining|fill> <block-face|look-direction>",
+                "/stonewaker config direction <mining|build> <block-face|look-direction>",
                 NamedTextColor.GRAY));
     }
 
@@ -427,7 +477,8 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
 
     private static List<String> configTabComplete(String[] args) {
         if (args.length == 2) {
-            return filter(List.of("pattern", "vertical", "debug", "fill", "particles", "direction"), args[1]);
+            return filter(List.of("relic", "enchantment", "vertical", "debug", "build", "particles", "direction"),
+                    args[1]);
         }
         if (args[1].equalsIgnoreCase("debug") && args.length == 3) {
             return filter(List.of("on", "off"), args[2]);
@@ -437,7 +488,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         }
         if (args[1].equalsIgnoreCase("direction")) {
             return switch (args.length) {
-                case 3 -> filter(List.of("mining", "fill"), args[2]);
+                case 3 -> filter(List.of("mining", "build"), args[2]);
                 case 4 -> filter(List.of("block-face", "look-direction"), args[3]);
                 default -> List.of();
             };
@@ -445,17 +496,24 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         if (args[1].equalsIgnoreCase("vertical") && args.length == 3) {
             return filter(List.of("auto", "always-up", "always-down"), args[2]);
         }
-        if (args[1].equalsIgnoreCase("fill")) {
+        if (args[1].equalsIgnoreCase("build")) {
             return switch (args.length) {
                 case 3 -> filter(List.of("enabled"), args[2]);
                 case 4 -> filter(List.of("true", "false"), args[3]);
                 default -> List.of();
             };
         }
-        if (args[1].equalsIgnoreCase("pattern")) {
+        if (args[1].equalsIgnoreCase("relic")) {
             return switch (args.length) {
                 case 3 -> filter(List.of("tunnel", "ascend", "descend", "excavate"), args[2]);
-                case 4 -> filter(PATTERN_FIELDS, args[3]);
+                case 4 -> filter(SHAPE_FIELDS, args[3]);
+                default -> List.of();
+            };
+        }
+        if (args[1].equalsIgnoreCase("enchantment")) {
+            return switch (args.length) {
+                case 3 -> filter(List.of("bridging", "filling", "ascending", "descending"), args[2]);
+                case 4 -> filter(SHAPE_FIELDS, args[3]);
                 default -> List.of();
             };
         }

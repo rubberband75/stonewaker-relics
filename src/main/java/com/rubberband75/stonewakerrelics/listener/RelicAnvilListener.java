@@ -1,10 +1,11 @@
 package com.rubberband75.stonewakerrelics.listener;
 
+import com.rubberband75.stonewakerrelics.config.PatternShape;
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
-import com.rubberband75.stonewakerrelics.item.FillBlockFactory;
+import com.rubberband75.stonewakerrelics.item.EnchantedBlockFactory;
+import com.rubberband75.stonewakerrelics.item.EnchantmentPattern;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
-import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.reaction.BlockEligibilityService;
 import java.util.Map;
 import java.util.Optional;
@@ -23,10 +24,11 @@ import org.bukkit.inventory.view.AnvilView;
 /**
  * The anvil recipe that replaces bridging's old offhand-relic gesture:
  * combine a relic (slot one) with a stack of a whitelisted block (slot two)
- * to spend exactly one relic and enchant up to that relic's own configured
- * {@code depth} (see {@code patterns:} in {@code config.yml}) blocks from
- * slot two — see {@link FillBlockFactory}. Placing one of the resulting
- * Fill-enchanted blocks is what {@code FillPlacementListener} watches for.
+ * to spend exactly one relic and enchant a batch of blocks from slot two with
+ * that relic's own {@link com.rubberband75.stonewakerrelics.item.RelicPattern#enchantment()}
+ * — see {@link EnchantedBlockFactory} and {@link #enchantAmount}. Placing one
+ * of the resulting Fill-enchanted blocks is what {@code BuildPlacementListener}
+ * watches for.
  *
  * <p>This result is entirely custom, not vanilla repair/combine math, so it
  * fully intercepts the result slot rather than trusting vanilla's own
@@ -37,21 +39,21 @@ import org.bukkit.inventory.view.AnvilView;
  * (renaming, repairing, enchanted-book merging) is left entirely alone. For
  * the same reason, {@link #onClick} only intercepts clicks on the result slot
  * when the previewed result is one of ours (checked via
- * {@link FillBlockFactory#parse}) — vanilla handles every other anvil result
- * exactly as it always has.
+ * {@link EnchantedBlockFactory#parse}) — vanilla handles every other anvil
+ * result exactly as it always has.
  */
 public final class RelicAnvilListener implements Listener {
 
     private final Supplier<PluginSettings> settings;
     private final RelicFactory relicFactory;
-    private final FillBlockFactory fillBlockFactory;
+    private final EnchantedBlockFactory enchantedBlockFactory;
     private final BlockEligibilityService eligibility;
 
     public RelicAnvilListener(Supplier<PluginSettings> settings, RelicFactory relicFactory,
-            FillBlockFactory fillBlockFactory, BlockEligibilityService eligibility) {
+            EnchantedBlockFactory enchantedBlockFactory, BlockEligibilityService eligibility) {
         this.settings = settings;
         this.relicFactory = relicFactory;
-        this.fillBlockFactory = fillBlockFactory;
+        this.enchantedBlockFactory = enchantedBlockFactory;
         this.eligibility = eligibility;
     }
 
@@ -62,9 +64,9 @@ public final class RelicAnvilListener implements Listener {
         }
         Batch batch = computeBatch(event.getInventory());
         if (batch != null) {
-            // Free: this recipe has its own cost (one relic + depth blocks),
-            // not a vanilla XP-level cost, so the anvil shouldn't show or
-            // charge one on top of that.
+            // Free: this recipe has its own cost (one relic + a batch of
+            // material), not a vanilla XP-level cost, so the anvil shouldn't
+            // show or charge one on top of that.
             event.getView().setRepairCost(0);
             event.setResult(batch.result);
         }
@@ -88,7 +90,7 @@ public final class RelicAnvilListener implements Listener {
         if (!(event.getWhoClicked() instanceof Player player) || !canUse(player)) {
             return;
         }
-        if (fillBlockFactory.parse(anvil.getResult()).isEmpty()) {
+        if (enchantedBlockFactory.parse(anvil.getResult()).isEmpty()) {
             return;
         }
         event.setCancelled(true);
@@ -111,7 +113,7 @@ public final class RelicAnvilListener implements Listener {
 
     private boolean canUse(Player player) {
         PluginSettings s = settings.get();
-        return s.fillEnabled
+        return s.buildEnabled
                 && s.isGameModeEnabled(player.getGameMode())
                 && s.isWorldEnabled(player.getWorld().getName())
                 && player.hasPermission("stonewaker.use");
@@ -124,19 +126,35 @@ public final class RelicAnvilListener implements Listener {
         if (relic.isEmpty() || material == null || material.getType().isAir()) {
             return null;
         }
-        if (!eligibility.isFillMaterialAllowed(material) || !fillBlockFactory.isPlainItem(material)) {
+        if (!eligibility.isFillMaterialAllowed(material) || !enchantedBlockFactory.isPlainItem(material)) {
             return null;
         }
-        RelicPattern pattern = relic.get().pattern();
-        int depth = settings.get().shapeFor(pattern).depth();
-        int amount = Math.min(depth, material.getAmount());
+        EnchantmentPattern enchantment = relic.get().pattern().enchantment();
+        int amount = Math.min(enchantAmount(enchantment), material.getAmount());
         if (amount <= 0) {
             return null;
         }
         ItemStack remainingRelics = decremented(anvil.getFirstItem(), 1);
         ItemStack remainingMaterial = decremented(material, amount);
-        ItemStack result = fillBlockFactory.createFillBlock(material.getType(), pattern, amount);
+        ItemStack result = enchantedBlockFactory.createEnchantedBlock(material.getType(), enchantment, amount);
         return new Batch(remainingRelics, remainingMaterial, result);
+    }
+
+    /**
+     * How many blocks one relic enchants: twice {@code enchantment}'s own
+     * width times its "step axis" — {@code length} for the columns-built
+     * enchantments (Bridging, Filling, Descending), {@code height} for the
+     * one rows-built enchantment (Ascending), since that's the axis whose
+     * count actually varies with how many steps the shape has (the other
+     * axis is a fixed per-step cross-section, not a step count). E.g. the
+     * shipped Excavate/Filling default (3 wide, 3 long) enchants 3x3x2 = 18
+     * blocks per relic; the shipped Ascend/Ascending default (1 wide, 4 high)
+     * enchants 1x4x2 = 8.
+     */
+    private int enchantAmount(EnchantmentPattern enchantment) {
+        PatternShape shape = settings.get().enchantmentShapeFor(enchantment);
+        int stepAxis = enchantment == EnchantmentPattern.ASCENDING ? shape.height() : shape.length();
+        return shape.width() * stepAxis * 2;
     }
 
     /** {@code null} once {@code stack} would be fully spent — clearing the slot rather than leaving a zero-count stack behind. */

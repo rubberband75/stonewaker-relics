@@ -115,19 +115,19 @@ public final class BlockEligibilityService {
         if (item == null || item.getType().isAir()) {
             return false;
         }
-        return settings.get().fillAllowedBlocks.contains(item.getType());
+        return settings.get().buildAllowedBlocks.contains(item.getType());
     }
 
     /**
-     * Whether a fill reaction may place into {@code pos} right now. Mirrors
+     * Whether a build reaction may place into {@code pos} right now. Mirrors
      * {@link #isEligible}'s bounds/chunk-loaded checks, but for placing into
      * empty space rather than breaking something solid: the target must be
      * air (not water, grass, or any other vanilla-replaceable block — v1
-     * keeps this strict). Doesn't check material identity — a fill job
+     * keeps this strict). Doesn't check material identity — a build job
      * already knows its own pattern/material pairing from the block that's
-     * placing it; see {@code FillBlockFactory#matches}. A position that's
-     * already solid isn't a failure so much as a natural stop: the fill
-     * reconnected with existing ground.
+     * placing it; see {@code EnchantedBlockFactory#matches}. A position
+     * that's already solid isn't a failure so much as a natural stop: the
+     * build reconnected with existing ground.
      */
     public boolean isPlaceableLocation(World world, BlockPosition pos) {
         if (!world.isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
