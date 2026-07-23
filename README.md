@@ -278,7 +278,8 @@ change), so it still places, textures, and behaves as the real block.
 ## Commands and permissions
 
 ```
-/stonewaker give <player|@selector> <tunnel|ascend|descend|excavate> [amount]
+/stonewaker give relic <player|@selector> <tunnel|ascend|descend|excavate> [amount]
+/stonewaker give enchanted <player|@selector> <bridging|filling|ascending|descending> <material> [amount]
 /stonewaker cancel
 /stonewaker reload
 /stonewaker config vertical <auto|always-up|always-down>
@@ -294,6 +295,12 @@ change), so it still places, textures, and behaves as the real block.
 `@a` (everyone online), `@r` (random online player), `@s` (command executor), or any other
 selector the server accepts (e.g. `@a[distance=..10]`), narrowed to players since giving a relic
 needs a player inventory. A selector matching several players gives each of them their own stack.
+`give relic` takes a relic pattern and gives that relic (amount clamped 1–16). `give enchanted`
+takes one of the four enchantment names plus a `<material>` — any block, given as either its bare
+name or a namespaced key (e.g. `cobblestone` or `minecraft:cobblestone`) — and gives that many
+Fill-enchanted blocks of it (amount clamped 1–64). Tab-completing the material suggests whatever's
+currently on `build.allowed-blocks`, but the command itself doesn't enforce that list — an admin
+can hand out an enchanted block of any placeable material this way.
 
 | Permission | Default | Grants |
 | --- | --- | --- |

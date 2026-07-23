@@ -15,6 +15,7 @@ import java.util.Map;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -72,47 +73,114 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
                 NamedTextColor.RED));
     }
 
+    /**
+     * Dispatches on subcommand, same branching style as {@link #handleConfig}:
+     * {@code relic} gives a relic ({@link #handleGiveRelic}), {@code enchanted}
+     * gives a Fill-enchanted block of a caller-chosen material
+     * ({@link #handleGiveEnchantedBlock}).
+     */
     private void handleGive(CommandSender sender, String[] args) {
         if (!sender.hasPermission("stonewaker.command.give")) {
             sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
             return;
         }
-        if (args.length < 3) {
-            sender.sendMessage(Component.text(
-                    "Usage: /stonewaker give <player|@selector> <tunnel|ascend|descend|excavate> [amount]",
-                    NamedTextColor.RED));
+        if (args.length < 2) {
+            sendGiveHelp(sender);
             return;
         }
-        RelicPattern pattern = parseEnum(RelicPattern.class, args[2]);
+        switch (args[1].toLowerCase(Locale.ROOT)) {
+            case "relic" -> handleGiveRelic(sender, args);
+            case "enchanted" -> handleGiveEnchantedBlock(sender, args);
+            default -> sendGiveHelp(sender);
+        }
+    }
+
+    private void sendGiveHelp(CommandSender sender) {
+        sender.sendMessage(Component.text(
+                "Usage: /stonewaker give relic <player|@selector> <tunnel|ascend|descend|excavate> [amount]",
+                NamedTextColor.RED));
+        sender.sendMessage(Component.text(
+                "   or: /stonewaker give enchanted <player|@selector> "
+                        + "<bridging|filling|ascending|descending> <material> [amount]",
+                NamedTextColor.RED));
+    }
+
+    private void handleGiveRelic(CommandSender sender, String[] args) {
+        if (args.length < 4) {
+            sendGiveHelp(sender);
+            return;
+        }
+        RelicPattern pattern = parseEnum(RelicPattern.class, args[3]);
         if (pattern == null) {
-            sender.sendMessage(Component.text("Unknown pattern.", NamedTextColor.RED));
+            sender.sendMessage(Component.text("Unknown relic.", NamedTextColor.RED));
             return;
         }
-        int amount = args.length >= 4 ? parseInt(args[3], 1) : 1;
+        int amount = args.length >= 5 ? parseInt(args[4], 1) : 1;
         amount = Math.max(1, Math.min(16, amount));
 
-        List<Player> targets = resolveGiveTargets(sender, args[1]);
+        List<Player> targets = resolveGiveTargets(sender, args[2]);
         if (targets == null) {
-            sender.sendMessage(Component.text("Invalid selector: " + args[1], NamedTextColor.RED));
+            sender.sendMessage(Component.text("Invalid selector: " + args[2], NamedTextColor.RED));
             return;
         }
         if (targets.isEmpty()) {
             sender.sendMessage(Component.text(
-                    "No matching players found for " + args[1] + ".", NamedTextColor.RED));
+                    "No matching players found for " + args[2] + ".", NamedTextColor.RED));
             return;
         }
 
         RelicDefinition definition = new RelicDefinition(pattern);
         for (Player target : targets) {
-            ItemStack item = plugin.relicFactory().createRelic(definition, amount);
-            Map<Integer, ItemStack> leftover = target.getInventory().addItem(item);
-            for (ItemStack rest : leftover.values()) {
-                target.getWorld().dropItemNaturally(target.getLocation(), rest);
-            }
+            giveOrDrop(target, plugin.relicFactory().createRelic(definition, amount));
         }
         sender.sendMessage(Component.text(
                 "Gave " + amount + "x " + definition.displayName() + " to " + describeTargets(targets) + ".",
                 NamedTextColor.GREEN));
+    }
+
+    private void handleGiveEnchantedBlock(CommandSender sender, String[] args) {
+        if (args.length < 5) {
+            sendGiveHelp(sender);
+            return;
+        }
+        EnchantmentPattern pattern = parseEnum(EnchantmentPattern.class, args[3]);
+        if (pattern == null) {
+            sender.sendMessage(Component.text("Unknown enchantment.", NamedTextColor.RED));
+            return;
+        }
+        Material material = Material.matchMaterial(args[4]);
+        if (material == null || !material.isBlock() || material.isAir()) {
+            sender.sendMessage(Component.text("Unknown block: " + args[4], NamedTextColor.RED));
+            return;
+        }
+        int amount = args.length >= 6 ? parseInt(args[5], 1) : 1;
+        amount = Math.max(1, Math.min(64, amount));
+
+        List<Player> targets = resolveGiveTargets(sender, args[2]);
+        if (targets == null) {
+            sender.sendMessage(Component.text("Invalid selector: " + args[2], NamedTextColor.RED));
+            return;
+        }
+        if (targets.isEmpty()) {
+            sender.sendMessage(Component.text(
+                    "No matching players found for " + args[2] + ".", NamedTextColor.RED));
+            return;
+        }
+
+        for (Player target : targets) {
+            giveOrDrop(target, plugin.enchantedBlockFactory().createEnchantedBlock(material, pattern, amount));
+        }
+        sender.sendMessage(Component.text(
+                "Gave " + amount + "x " + pattern.displayName() + " " + material.getKey() + " to "
+                        + describeTargets(targets) + ".",
+                NamedTextColor.GREEN));
+    }
+
+    private static void giveOrDrop(Player target, ItemStack item) {
+        Map<Integer, ItemStack> leftover = target.getInventory().addItem(item);
+        for (ItemStack rest : leftover.values()) {
+            target.getWorld().dropItemNaturally(target.getLocation(), rest);
+        }
     }
 
     /**
@@ -430,7 +498,11 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         String version = plugin.getPluginMeta().getVersion();
         sender.sendMessage(Component.text("Stonewaker Relics v" + version, NamedTextColor.LIGHT_PURPLE));
         sender.sendMessage(Component.text(
-                "/stonewaker give <player|@selector> <tunnel|ascend|descend|excavate> [amount]",
+                "/stonewaker give relic <player|@selector> <tunnel|ascend|descend|excavate> [amount]",
+                NamedTextColor.GRAY));
+        sender.sendMessage(Component.text(
+                "/stonewaker give enchanted <player|@selector> <bridging|filling|ascending|descending> "
+                        + "<material> [amount]",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/stonewaker cancel — cancel your active reaction",
                 NamedTextColor.GRAY));
@@ -462,15 +534,34 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             return filter(List.of("give", "cancel", "reload", "config", "help"), args[0]);
         }
         if (args[0].equalsIgnoreCase("give")) {
-            return switch (args.length) {
-                case 2 -> filter(giveTargetSuggestions(), args[1]);
-                case 3 -> filter(List.of("tunnel", "ascend", "descend", "excavate"), args[2]);
-                case 4 -> filter(List.of("1", "16"), args[3]);
-                default -> List.of();
-            };
+            return giveTabComplete(args);
         }
         if (args[0].equalsIgnoreCase("config")) {
             return configTabComplete(args);
+        }
+        return List.of();
+    }
+
+    private List<String> giveTabComplete(String[] args) {
+        if (args.length == 2) {
+            return filter(List.of("relic", "enchanted"), args[1]);
+        }
+        if (args[1].equalsIgnoreCase("relic")) {
+            return switch (args.length) {
+                case 3 -> filter(giveTargetSuggestions(), args[2]);
+                case 4 -> filter(List.of("tunnel", "ascend", "descend", "excavate"), args[3]);
+                case 5 -> filter(List.of("1", "16"), args[4]);
+                default -> List.of();
+            };
+        }
+        if (args[1].equalsIgnoreCase("enchanted")) {
+            return switch (args.length) {
+                case 3 -> filter(giveTargetSuggestions(), args[2]);
+                case 4 -> filter(List.of("bridging", "filling", "ascending", "descending"), args[3]);
+                case 5 -> filter(allowedBlockSuggestions(), args[4]);
+                case 6 -> filter(List.of("1", "64"), args[5]);
+                default -> List.of();
+            };
         }
         return List.of();
     }
@@ -527,6 +618,15 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             suggestions.add(player.getName());
         }
         return suggestions;
+    }
+
+    /** Every material currently allowed onto the anvil-enchanting whitelist, as namespaced keys. */
+    private List<String> allowedBlockSuggestions() {
+        List<String> out = new ArrayList<>();
+        for (Material material : plugin.settings().buildAllowedBlocks) {
+            out.add(material.getKey().toString());
+        }
+        return out;
     }
 
     private static List<String> filter(List<String> options, String prefix) {
