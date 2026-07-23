@@ -57,7 +57,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             case "pattern" -> handlePattern(sender, args);
             case "vertical" -> handleVertical(sender, args);
             case "debug" -> handleDebug(sender, args);
-            case "bridging" -> handleBridging(sender, args);
+            case "fill" -> handleFill(sender, args);
             case "particles" -> handleParticles(sender, args);
             case "direction" -> handleDirection(sender, args);
             default -> sendConfigHelp(sender);
@@ -66,7 +66,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
 
     private void sendConfigHelp(CommandSender sender) {
         sender.sendMessage(Component.text(
-                "Usage: /stonewaker config <pattern|vertical|debug|bridging|particles|direction> ...",
+                "Usage: /stonewaker config <pattern|vertical|debug|fill|particles|direction> ...",
                 NamedTextColor.RED));
     }
 
@@ -290,22 +290,22 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
                 NamedTextColor.GREEN));
     }
 
-    private void handleBridging(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("stonewaker.command.config.bridging")) {
+    private void handleFill(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("stonewaker.command.config.fill")) {
             sender.sendMessage(Component.text("No permission.", NamedTextColor.RED));
             return;
         }
         if (args.length < 3 || !args[2].equalsIgnoreCase("enabled")) {
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker config bridging enabled <true|false>", NamedTextColor.RED));
+                    "Usage: /stonewaker config fill enabled <true|false>", NamedTextColor.RED));
             return;
         }
         if (args.length < 4) {
             sender.sendMessage(Component.text(
-                    "Bridging is currently " + (plugin.settings().bridgingEnabled ? "enabled" : "disabled") + ".",
+                    "Filling is currently " + (plugin.settings().fillEnabled ? "enabled" : "disabled") + ".",
                     NamedTextColor.GRAY));
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker config bridging enabled <true|false>", NamedTextColor.GRAY));
+                    "Usage: /stonewaker config fill enabled <true|false>", NamedTextColor.GRAY));
             return;
         }
         Boolean value = parseBoolOrNull(args[3]);
@@ -313,9 +313,9 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Value must be true or false.", NamedTextColor.RED));
             return;
         }
-        plugin.saveBridgingEnabled(value);
+        plugin.saveFillEnabled(value);
         sender.sendMessage(Component.text(
-                "Bridging " + (value ? "enabled" : "disabled") + ".", NamedTextColor.GREEN));
+                "Filling " + (value ? "enabled" : "disabled") + ".", NamedTextColor.GREEN));
     }
 
     private void handleParticles(CommandSender sender, String[] args) {
@@ -348,22 +348,22 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
             return;
         }
         boolean mining = args.length >= 3 && args[2].equalsIgnoreCase("mining");
-        boolean bridging = args.length >= 3 && args[2].equalsIgnoreCase("bridging");
-        if (!mining && !bridging) {
+        boolean fill = args.length >= 3 && args[2].equalsIgnoreCase("fill");
+        if (!mining && !fill) {
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker config direction <mining|bridging> [block-face|look-direction]",
+                    "Usage: /stonewaker config direction <mining|fill> [block-face|look-direction]",
                     NamedTextColor.RED));
             return;
         }
         if (args.length < 4) {
             DirectionSource current = mining
                     ? plugin.settings().miningDirectionSource
-                    : plugin.settings().bridgingDirectionSource;
+                    : plugin.settings().fillDirectionSource;
             sender.sendMessage(Component.text(
-                    (mining ? "Mining" : "Bridging") + " direction source: " + current.argument(),
+                    (mining ? "Mining" : "Fill") + " direction source: " + current.argument(),
                     NamedTextColor.GRAY));
             sender.sendMessage(Component.text(
-                    "Usage: /stonewaker config direction <mining|bridging> <block-face|look-direction>",
+                    "Usage: /stonewaker config direction <mining|fill> <block-face|look-direction>",
                     NamedTextColor.GRAY));
             return;
         }
@@ -375,7 +375,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         }
         plugin.saveDirectionSource(mining, chosen);
         sender.sendMessage(Component.text(
-                (mining ? "Mining" : "Bridging") + " direction source set to " + chosen.argument() + ".",
+                (mining ? "Mining" : "Fill") + " direction source set to " + chosen.argument() + ".",
                 NamedTextColor.GREEN));
     }
 
@@ -396,13 +396,13 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text("/stonewaker config debug <on|off>", NamedTextColor.GRAY));
         sender.sendMessage(Component.text(
-                "/stonewaker config bridging enabled <true|false> — toggle Ascend/Descend bridging",
+                "/stonewaker config fill enabled <true|false> — toggle placing Fill-enchanted blocks",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text(
                 "/stonewaker config particles <true|false> — toggle the per-block reaction particle burst",
                 NamedTextColor.GRAY));
         sender.sendMessage(Component.text(
-                "/stonewaker config direction <mining|bridging> <block-face|look-direction>",
+                "/stonewaker config direction <mining|fill> <block-face|look-direction>",
                 NamedTextColor.GRAY));
     }
 
@@ -427,7 +427,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
 
     private static List<String> configTabComplete(String[] args) {
         if (args.length == 2) {
-            return filter(List.of("pattern", "vertical", "debug", "bridging", "particles", "direction"), args[1]);
+            return filter(List.of("pattern", "vertical", "debug", "fill", "particles", "direction"), args[1]);
         }
         if (args[1].equalsIgnoreCase("debug") && args.length == 3) {
             return filter(List.of("on", "off"), args[2]);
@@ -437,7 +437,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         }
         if (args[1].equalsIgnoreCase("direction")) {
             return switch (args.length) {
-                case 3 -> filter(List.of("mining", "bridging"), args[2]);
+                case 3 -> filter(List.of("mining", "fill"), args[2]);
                 case 4 -> filter(List.of("block-face", "look-direction"), args[3]);
                 default -> List.of();
             };
@@ -445,7 +445,7 @@ public final class StonewakerCommand implements CommandExecutor, TabCompleter {
         if (args[1].equalsIgnoreCase("vertical") && args.length == 3) {
             return filter(List.of("auto", "always-up", "always-down"), args[2]);
         }
-        if (args[1].equalsIgnoreCase("bridging")) {
+        if (args[1].equalsIgnoreCase("fill")) {
             return switch (args.length) {
                 case 3 -> filter(List.of("enabled"), args[2]);
                 case 4 -> filter(List.of("true", "false"), args[3]);

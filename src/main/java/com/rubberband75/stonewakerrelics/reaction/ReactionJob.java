@@ -24,10 +24,10 @@ public final class ReactionJob {
         BREAK
     }
 
-    /** Whether a wave's blocks are removed (mining relics) or placed (bridging). */
+    /** Whether a wave's blocks are removed (mining relics) or placed (filling Fill-enchanted blocks). */
     public enum Mode {
         MINE,
-        BRIDGE
+        FILL
     }
 
     public final UUID playerId;
@@ -49,7 +49,7 @@ public final class ReactionJob {
     public final Map<BlockPosition, Integer> overlayIds = new HashMap<>();
     public final Set<UUID> viewers = new HashSet<>();
     /**
-     * Bridge blocks only: ticks elapsed since each position was placed, counting
+     * Fill blocks only: ticks elapsed since each position was placed, counting
      * up toward {@code waveDelayTicks} while its crack overlay heals back down to
      * clean — see {@code ReactionManager.advanceFades}. Always empty for MINE jobs.
      */
@@ -68,7 +68,14 @@ public final class ReactionJob {
     public BukkitTask task;
     public BossBar bossBar;
     public boolean finished;
-    /** Whether this job's relic has already been consumed; see {@code ReactionManager.breakOne}. */
+    /**
+     * MINE jobs only: whether this job's relic has already been consumed; see
+     * {@code ReactionManager.breakOne}. Always false for FILL jobs, which never
+     * hold a physical relic in the first place — its relic was already spent
+     * at the anvil that made the Fill-enchanted block; see
+     * {@code ReactionManager.canStart}, which excludes FILL jobs from its
+     * reservation counting for exactly this reason.
+     */
     public boolean relicConsumed;
 
     public ReactionJob(UUID playerId, UUID worldId, BlockPosition origin, Material originMaterial,

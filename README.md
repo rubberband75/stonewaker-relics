@@ -27,16 +27,19 @@ sherd you dig up never gets mistaken for one, and a relic could in principle be 
 Decorated Pot recipe like any reused vanilla material could feed into some unrelated recipe). The
 name color matches its boss-bar color during a reaction.
 
-**Ascend and Descend can also bridge gaps**, off by default (`bridging.enabled: false`). When
-enabled, instead of mining with a tool, place one of the blocks listed in `bridging.allowed-blocks`
-(default: Dirt, Cobblestone, Cobbled Deepslate) against a wall or ledge while holding an Ascend or
-Descend relic in the offhand, and the reaction keeps placing a staircase of that same material
-outward from there — climbing for Ascend, sinking for Descend, per that relic's own `y-offset` —
-useful for crossing a gap when a chain runs out of rock to carve through. It uses the same
-`patterns.ascend`/`patterns.descend` width/depth/y-offset as mining does (`height` doesn't apply —
-a bridge is just the floor you walk on). There's no permission for this — `bridging.enabled` is a
-single server-wide switch, not per-player. See [Shape configuration](#shape-configuration) below
-for the general shape model, and Behavior notes for how it decides when to stop.
+**Every relic also has a second activation: Fill.** Combine a relic with a stack of a whitelisted
+block in an anvil (`fill.enabled: true` by default) and each click spends one relic to enchant up
+to that relic's own configured `depth` blocks from the stack — see
+[Fill-enchanting](#fill-enchanting) below. Place one of the resulting enchanted blocks and the
+reaction keeps placing more of the same block outward from there, drawn from the rest of that
+stack: a staircase for Ascend/Descend (climbing for Ascend, sinking for Descend, per that relic's
+own `y-offset`, `height` forced to 1 — a staircase is just the floor you walk on, not a carved
+cavity), or a flood-filled tunnel/chamber for Tunnel/Excavate using that pattern's full
+width/height/depth — the same shape mining would carve, built instead of dug. Useful for crossing a
+gap, or building back what a mining chain ran out of rock to carve through. There's no permission
+for this — `fill.enabled` is a single server-wide switch, not per-player. See
+[Shape configuration](#shape-configuration) below for the general shape model, and Behavior notes
+for how it decides when to stop.
 
 ## Shape configuration
 
@@ -108,12 +111,31 @@ of Ascend would craft as the same recipe and only one of the two would ever be o
 vertical flip keeps the same diagonal "staircase" look and the same 3 Amethyst + 3 Redstone cost
 without colliding.
 
+## Fill-enchanting
+
+Put a relic in an anvil's first slot and a stack of a whitelisted block (`fill.allowed-blocks` —
+default: Dirt, Cobblestone, Cobbled Deepslate) in the second, and the anvil previews a stack of
+that same block, Fill-enchanted for the relic's pattern. Each time you take the result: one relic
+is spent, and up to that relic's own configured `depth` (see [Shape configuration](#shape-configuration)
+above) blocks come off the material stack to become the enchanted output — whichever is smaller if
+the material stack has less than `depth` left. Put in two full stacks — 16 relics, 64 blocks — and
+each click consumes one relic and one `depth`-sized bite of the material stack, so repeated clicks
+convert the whole thing batch by batch. This is a fully custom recipe, not vanilla repair math, so
+it's free (no XP levels charged) and doesn't interact with vanilla anvil uses (renaming, repairing,
+enchanted-book merging) at all — those keep working normally, on the same anvil, when the two slots
+don't hold a relic and an allowed material.
+
+Placing a Fill-enchanted block anywhere legal starts the reaction described in
+[Relics](#relics) above — no offhand relic needed, since this stack already spent its relic at the
+anvil. The block's own material is untouched by enchanting (only its name/lore/a hidden tag
+change), so it still places, textures, and behaves as the real block.
+
 ## Behavior notes
 
 - Every secondary block is broken **as if you mined it**: Fortune, Silk Touch, Unbreaking,
   durability, drops, and XP all behave vanilla, and other plugins' protection checks run
   for every block. Each one also lets off a small amethyst-purple, shimmering particle burst
-  the instant it resolves — broken or (for bridging) placed — matching the relics' own
+  the instant it resolves — broken (mining) or placed (filling) — matching the relics' own
   enchantment glint. Toggle with `preview.reaction-particles` (default `true`, also settable
   in-game via `/stonewaker config particles <true|false>`, no restart needed), independent of
   `preview.enabled` since it's a per-block flourish, not part of the crack-overlay system.
@@ -151,25 +173,25 @@ without colliding.
   top → the bottom row; hit from below → the top row.
 - **Ascend** always treats the mined block as the floor of its column, regardless of which face
   was hit — ascending is "build a ramp up from where I'm mining," so there's nothing to infer.
-- **Ascend and Descend's bridging mode** activates the same way mining does, just off a placement
-  instead of a break: place a block from `bridging.allowed-blocks` while holding either relic in
-  the offhand, and it continues placing outward (and up or down, per that relic's `y-offset`),
-  `ring-delay-ticks` apart, at the same pace mining breaks blocks. Bridging's travel direction
-  defaults to `direction.bridging: look-direction` — the direction you're facing, regardless of
-  which face you placed against — the opposite default from mining, and deliberately so: it's what
-  lets bridging behave like vanilla stairs, where clicking the side of a neighboring block still
-  extends the direction you're walking rather than whichever way that block's face happens to
-  point. Set `direction.bridging: block-face` (or
-  `/stonewaker config direction bridging block-face` in-game) to derive it from the placed-against
-  face instead, matching mining's default. Each placement fires a real placement event, so other
-  plugins' protection checks see and can cancel it, same as every mined
-  block already does. It stops when the held stack runs out, you switch to something not on the
-  allowlist, or the next step is already solid ground — that last one is a clean, natural finish
-  (the bridge reconnected with existing terrain), not an error. Each placed block shows up cracked
-  and heals back to clean over `wave-delay-ticks`, the mirror image of the crack-then-break preview
-  mining uses. `bridging.enabled` itself is also controllable in-game via
-  `/stonewaker config bridging enabled <true|false>`, no restart needed. In creative mode, bridging
-  never consumes the placed material, the same exemption relics themselves already get.
+- **Filling** activates the same way mining does, just off a placement instead of a break: place a
+  Fill-enchanted block (see [Fill-enchanting](#fill-enchanting) above) and it continues placing
+  outward, `ring-delay-ticks` apart, at the same pace mining breaks blocks — a staircase for
+  Ascend/Descend, a flood-filled tunnel/chamber for Tunnel/Excavate. Filling's travel direction
+  defaults to `direction.fill: look-direction` — the direction you're facing, regardless of which
+  face you placed against — the opposite default from mining, and deliberately so: it's what lets
+  filling behave like vanilla stairs, where clicking the side of a neighboring block still extends
+  the direction you're walking rather than whichever way that block's face happens to point. Set
+  `direction.fill: block-face` (or `/stonewaker config direction fill block-face` in-game) to
+  derive it from the placed-against face instead, matching mining's default. Each placement fires a
+  real placement event, so other plugins' protection checks see and can cancel it, same as every
+  mined block already does. It stops when the held stack runs out, you switch to something else, or
+  the next step is already solid ground — that last one is a clean, natural finish (the fill
+  reconnected with existing terrain), not an error. Each placed block shows up cracked and heals
+  back to clean over `wave-delay-ticks`, the mirror image of the crack-then-break preview mining
+  uses. `fill.enabled` itself is also controllable in-game via `/stonewaker config fill enabled
+  <true|false>`, no restart needed. In creative mode, filling never consumes the placed material,
+  the same exemption relics themselves already get. No relic is reserved or consumed by a fill
+  reaction itself — that already happened at the anvil that enchanted the stack.
 - **Excavate** breaks its companion block first (see Vertical mode below), then carves a flat room
   extending forward and to both sides, per its configured width/height/depth.
 - **Vertical mode** controls which way Tunnel and Excavate's companion layer opens — the block
@@ -185,22 +207,25 @@ without colliding.
   block; set it `true` to flip this so sneaking is *required* to trigger the relic instead, and
   standing normally just breaks one block.
 - **Multiple reactions can run at once** — e.g. start a Tunnel on each side of a two-wide
-  staircase. They tick and break independently, interlacing tick by tick rather than running one
-  at a time to completion. Each concurrent reaction needs its own relic: starting one reserves a
-  relic from the offhand stack, and that reservation lasts only until its first secondary block
-  breaks — from then on the relic's already consumed and the smaller stack itself is the only
-  bookkeeping left. `reaction.max-concurrent-reactions` caps how many a single player can have
-  going at once (default 4); set it to `1` to restore the original one-at-a-time behavior. In
-  creative mode this reservation is skipped entirely, since a creative relic is never actually
-  consumed — otherwise it would stay "reserved" against your current stack size for a job's whole
-  lifetime, capping concurrency at however many relics you happen to be holding instead of at
-  `max-concurrent-reactions`. Survival still needs one physical relic per concurrent reaction.
+  staircase, or fill from two different placements out of the same Fill-enchanted stack at once.
+  They tick and break independently, interlacing tick by tick rather than running one at a time to
+  completion. Each concurrent *mining* reaction needs its own relic: starting one reserves a relic
+  from the offhand stack, and that reservation lasts only until its first secondary block breaks —
+  from then on the relic's already consumed and the smaller stack itself is the only bookkeeping
+  left. A concurrent *fill* reaction reserves nothing — its relic was already spent at the anvil, so
+  the only limit is the enchanted stack in hand. `reaction.max-concurrent-reactions` caps how many a
+  single player can have going at once, mining and filling combined (default 4); set it to `1` to
+  restore the original one-at-a-time behavior. In creative mode a mining reaction's reservation is
+  skipped entirely, since a creative relic is never actually consumed — otherwise it would stay
+  "reserved" against your current stack size for a job's whole lifetime, capping concurrency at
+  however many relics you happen to be holding instead of at `max-concurrent-reactions`. Survival
+  still needs one physical relic per concurrent mining reaction.
 - **Every active reaction shares your one main hand.** Your tool breaking, switching to something
-  outside the enabled tool categories (`tools.enabled-categories`), or — for a bridging Ascend or
-  Descend — running out of material or switching away from the allowlist, stops every reaction you
-  currently have running at once, not just one — each wherever it individually got to.
-  `/stonewaker cancel` does the same. Swapping your offhand item (e.g. pressing **F**) no longer
-  affects a running reaction either way.
+  outside the enabled tool categories (`tools.enabled-categories`), or — for a fill reaction —
+  running out of the enchanted stack or switching away from it, stops every reaction you currently
+  have running at once, not just one — each wherever it individually got to. `/stonewaker cancel`
+  does the same. Swapping your offhand item (e.g. pressing **F**) no longer affects a running
+  reaction either way.
 - **Relics are one-time use, but not spent up front.** A relic is consumed the moment its
   reaction's *first secondary block* successfully breaks, not when you mine the original block and
   not when the reaction ends. If the block you mine turns out to have no eligible neighbors at all
@@ -233,9 +258,9 @@ without colliding.
 /stonewaker config vertical <auto|always-up|always-down>
 /stonewaker config pattern <pattern> [width|height|depth|y-offset] [value]
 /stonewaker config debug <on|off>
-/stonewaker config bridging enabled <true|false>
+/stonewaker config fill enabled <true|false>
 /stonewaker config particles <true|false>
-/stonewaker config direction <mining|bridging> <block-face|look-direction>
+/stonewaker config direction <mining|fill> <block-face|look-direction>
 ```
 
 `give`'s target accepts a literal player name/UUID or a vanilla target selector — `@p` (nearest),
@@ -250,7 +275,7 @@ needs a player inventory. A selector matching several players gives each of them
 | `stonewaker.command.config.pattern` | op | `/stonewaker config pattern` |
 | `stonewaker.command.reload` | op | `/stonewaker reload` |
 | `stonewaker.command.config.debug` | op | `/stonewaker config debug` |
-| `stonewaker.command.config.bridging` | op | `/stonewaker config bridging` |
+| `stonewaker.command.config.fill` | op | `/stonewaker config fill` |
 | `stonewaker.command.config.particles` | op | `/stonewaker config particles` |
 | `stonewaker.command.config.direction` | op | `/stonewaker config direction` |
 
@@ -260,7 +285,7 @@ See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights
 
 - `patterns` — each relic's width/height/depth/y-offset; see
   [Shape configuration](#shape-configuration) above
-- `direction` — where mining and bridging each get their travel direction from (`block-face` or
+- `direction` — where mining and filling each get their travel direction from (`block-face` or
   `look-direction`); defaults differ per mode, see Behavior notes above
 - `activation` — sneak gate (`must-sneak`), per-game-mode and per-world toggles
 - `reaction` — wave/ring tick delays (`wave-delay-ticks`/`ring-delay-ticks`, the main knobs for how
@@ -273,9 +298,9 @@ See [`src/main/resources/config.yml`](src/main/resources/config.yml). Highlights
 - `ui` — boss bar
 - `tools` — which tool categories activate (and keep alive) a relic reaction, and whether
   secondary blocks require the correct tool tier to break (`need-correct-tool`)
-- `bridging` — whether Ascend/Descend's bridging mode is available at all (`enabled`, default
-  `false` — also toggleable in-game via `/stonewaker config bridging enabled <true|false>`) and
-  which blocks it may place (`allowed-blocks`)
+- `fill` — whether Fill-enchanting and placing Fill-enchanted blocks is available at all (`enabled`,
+  default `true` — also toggleable in-game via `/stonewaker config fill enabled <true|false>`) and
+  which blocks may be Fill-enchanted at an anvil (`allowed-blocks`)
 - `safety` — container/block-entity protection, liquid-source-neighbor protection, and the
   material denylist
 

@@ -37,6 +37,8 @@ public final class RelicFactory {
                     loreLine(definition.pattern().description()),
                     Component.empty(),
                     Component.text("Hold in offhand while mining", NamedTextColor.DARK_GRAY)
+                            .decoration(TextDecoration.ITALIC, true),
+                    Component.text("Or combine with blocks in an anvil", NamedTextColor.DARK_GRAY)
                             .decoration(TextDecoration.ITALIC, true)));
             meta.setMaxStackSize(MAX_STACK_SIZE);
             meta.setEnchantmentGlintOverride(true);

@@ -20,7 +20,13 @@ public final class ReactionBossBar {
         if (!settings.get().bossbarEnabled) {
             return;
         }
-        BossBar bar = BossBar.bossBar(Component.text(job.definition.displayName()), 0.0f,
+        // A FILL job's relic was already spent at the anvil — labeling its
+        // boss bar "<Pattern> Relic" (MINE's wording) would misleadingly
+        // suggest one is still being consumed here.
+        String label = job.mode == ReactionJob.Mode.FILL
+                ? job.definition.pattern().displayName() + " Fill"
+                : job.definition.displayName();
+        BossBar bar = BossBar.bossBar(Component.text(label), 0.0f,
                 colorFor(job), BossBar.Overlay.PROGRESS);
         job.bossBar = bar;
         player.showBossBar(bar);

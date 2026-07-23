@@ -3,12 +3,14 @@ package com.rubberband75.stonewakerrelics;
 import com.rubberband75.stonewakerrelics.command.StonewakerCommand;
 import com.rubberband75.stonewakerrelics.config.DirectionSource;
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
+import com.rubberband75.stonewakerrelics.item.FillBlockFactory;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
 import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.item.RelicRecipeRegistry;
-import com.rubberband75.stonewakerrelics.listener.BridgePlacementListener;
+import com.rubberband75.stonewakerrelics.listener.FillPlacementListener;
 import com.rubberband75.stonewakerrelics.listener.MiningListener;
 import com.rubberband75.stonewakerrelics.listener.PlayerCleanupListener;
+import com.rubberband75.stonewakerrelics.listener.RelicAnvilListener;
 import com.rubberband75.stonewakerrelics.player.PlayerPreferences;
 import com.rubberband75.stonewakerrelics.reaction.BlockEligibilityService;
 import com.rubberband75.stonewakerrelics.reaction.ReactionManager;
@@ -20,6 +22,7 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
 
     private volatile PluginSettings settings;
     private RelicFactory relicFactory;
+    private FillBlockFactory fillBlockFactory;
     private BlockEligibilityService eligibility;
     private PlayerPreferences playerPreferences;
     private ReactionManager reactionManager;
@@ -29,15 +32,19 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
         saveDefaultConfig();
         this.settings = PluginSettings.load(this);
         this.relicFactory = new RelicFactory(this);
+        this.fillBlockFactory = new FillBlockFactory(this);
         this.eligibility = new BlockEligibilityService(this::settings);
         this.playerPreferences = new PlayerPreferences(this);
-        this.reactionManager = new ReactionManager(this, this::settings, eligibility, relicFactory, playerPreferences);
+        this.reactionManager = new ReactionManager(
+                this, this::settings, eligibility, relicFactory, fillBlockFactory, playerPreferences);
         new RelicRecipeRegistry(this, relicFactory).registerAll();
 
         getServer().getPluginManager().registerEvents(
                 new MiningListener(this::settings, relicFactory, eligibility, reactionManager), this);
         getServer().getPluginManager().registerEvents(
-                new BridgePlacementListener(this::settings, relicFactory, eligibility, reactionManager), this);
+                new FillPlacementListener(this::settings, fillBlockFactory, reactionManager), this);
+        getServer().getPluginManager().registerEvents(
+                new RelicAnvilListener(this::settings, relicFactory, fillBlockFactory, eligibility), this);
         getServer().getPluginManager().registerEvents(
                 new PlayerCleanupListener(reactionManager), this);
 
@@ -88,9 +95,9 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
         this.settings = PluginSettings.load(this);
     }
 
-    /** Persists {@code bridging.enabled}, same reassignment mechanism as {@link #saveDebugSetting}. */
-    public void saveBridgingEnabled(boolean enabled) {
-        getConfig().set("bridging.enabled", enabled);
+    /** Persists {@code fill.enabled}, same reassignment mechanism as {@link #saveDebugSetting}. */
+    public void saveFillEnabled(boolean enabled) {
+        getConfig().set("fill.enabled", enabled);
         saveConfig();
         this.settings = PluginSettings.load(this);
     }
@@ -103,11 +110,11 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
     }
 
     /**
-     * Persists {@code direction.mining} or {@code direction.bridging}, same
+     * Persists {@code direction.mining} or {@code direction.fill}, same
      * reassignment mechanism as {@link #saveDebugSetting}.
      */
     public void saveDirectionSource(boolean mining, DirectionSource source) {
-        getConfig().set("direction." + (mining ? "mining" : "bridging"), source.argument());
+        getConfig().set("direction." + (mining ? "mining" : "fill"), source.argument());
         saveConfig();
         this.settings = PluginSettings.load(this);
     }
@@ -118,6 +125,10 @@ public final class StonewakerRelicsPlugin extends JavaPlugin {
 
     public RelicFactory relicFactory() {
         return relicFactory;
+    }
+
+    public FillBlockFactory fillBlockFactory() {
+        return fillBlockFactory;
     }
 
     public PlayerPreferences playerPreferences() {

@@ -18,7 +18,7 @@ import org.bukkit.entity.Player;
 public final class ReactionPreview {
 
     /** Amethyst-purple, matching the relics' own crafting material and item glint. */
-    private static final Particle.DustOptions BRIDGE_DUST = new Particle.DustOptions(
+    private static final Particle.DustOptions FILL_DUST = new Particle.DustOptions(
             Color.fromRGB(155, 95, 224), 1.1f);
 
     /**
@@ -71,7 +71,7 @@ public final class ReactionPreview {
 
     /**
      * A small burst of particles the instant a secondary block resolves —
-     * broken (MINE) or placed (BRIDGE) — the same "poof" feedback shape as a
+     * broken (MINE) or placed (FILL) — the same "poof" feedback shape as a
      * denied block interaction, reflavored amethyst-purple and layered with a
      * shimmer to match the relic's own enchantment glint. Purely cosmetic;
      * scoped to the same viewer set as every other preview effect.
@@ -83,7 +83,7 @@ public final class ReactionPreview {
         }
         Location center = new Location(world, pos.x() + 0.5, pos.y() + 0.6, pos.z() + 0.5);
         for (Player viewer : onlineViewers(job, world)) {
-            viewer.spawnParticle(Particle.DUST, center, 10, 0.28, 0.22, 0.28, 0.0, BRIDGE_DUST);
+            viewer.spawnParticle(Particle.DUST, center, 10, 0.28, 0.22, 0.28, 0.0, FILL_DUST);
             viewer.spawnParticle(Particle.ENCHANTED_HIT, center, 6, 0.25, 0.2, 0.25, 0.35);
         }
     }

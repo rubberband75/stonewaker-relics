@@ -36,10 +36,10 @@ public enum RelicPattern {
     /** A short, new-player-friendly line describing what the relic does, shown in its lore. */
     public String description() {
         return switch (this) {
-            case TUNNEL -> "Digs a narrow tunnel through stone.";
-            case ASCEND -> "Carves a staircase climbing upward, or bridges one with blocks in hand.";
-            case DESCEND -> "Carves a staircase sinking downward, or bridges one with blocks in hand.";
-            case EXCAVATE -> "Clears a wide open chamber.";
+            case TUNNEL -> "Digs a narrow tunnel through stone, or enchants blocks in an anvil to fill one.";
+            case ASCEND -> "Carves a staircase climbing upward, or enchants blocks in an anvil to build one.";
+            case DESCEND -> "Carves a staircase sinking downward, or enchants blocks in an anvil to build one.";
+            case EXCAVATE -> "Clears a wide open chamber, or enchants blocks in an anvil to fill one.";
         };
     }
 }

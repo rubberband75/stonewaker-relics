@@ -20,8 +20,8 @@ public final class PluginSettings {
     public final boolean mustSneak;
     /** Where a mining reaction's travel direction comes from; see {@link DirectionSource}. */
     public final DirectionSource miningDirectionSource;
-    /** Where a bridging reaction's travel direction comes from; see {@link DirectionSource}. */
-    public final DirectionSource bridgingDirectionSource;
+    /** Where a fill reaction's travel direction comes from; see {@link DirectionSource}. */
+    public final DirectionSource fillDirectionSource;
     public final Map<RelicPattern, PatternShape> patternShapes;
     public final Map<GameMode, Boolean> gameModes;
     public final boolean worldsDefault;
@@ -51,8 +51,8 @@ public final class PluginSettings {
     public final boolean protectBlockEntities;
     public final boolean protectLiquidNeighbors;
     public final Set<Material> unboundedMaterialDenylist;
-    public final boolean bridgingEnabled;
-    public final Set<Material> bridgingAllowedBlocks;
+    public final boolean fillEnabled;
+    public final Set<Material> fillAllowedBlocks;
 
     public final boolean debug;
 
@@ -68,7 +68,7 @@ public final class PluginSettings {
 
         this.mustSneak = c.getBoolean("activation.must-sneak", false);
         this.miningDirectionSource = loadDirectionSource(plugin, c, "direction.mining", DirectionSource.BLOCK_FACE);
-        this.bridgingDirectionSource = loadDirectionSource(plugin, c, "direction.bridging", DirectionSource.LOOK_DIRECTION);
+        this.fillDirectionSource = loadDirectionSource(plugin, c, "direction.fill", DirectionSource.LOOK_DIRECTION);
         Map<GameMode, Boolean> modes = new EnumMap<>(GameMode.class);
         for (GameMode mode : GameMode.values()) {
             boolean def = mode == GameMode.SURVIVAL || mode == GameMode.CREATIVE;
@@ -129,17 +129,17 @@ public final class PluginSettings {
             }
         }
         this.unboundedMaterialDenylist = denylist;
-        this.bridgingEnabled = c.getBoolean("bridging.enabled", false);
-        Set<Material> bridging = EnumSet.noneOf(Material.class);
-        for (String name : c.getStringList("bridging.allowed-blocks")) {
+        this.fillEnabled = c.getBoolean("fill.enabled", true);
+        Set<Material> fillMaterials = EnumSet.noneOf(Material.class);
+        for (String name : c.getStringList("fill.allowed-blocks")) {
             Material material = Material.matchMaterial(name.trim());
             if (material != null) {
-                bridging.add(material);
+                fillMaterials.add(material);
             } else {
-                plugin.getLogger().warning("Unknown material in bridging allowed-blocks: " + name);
+                plugin.getLogger().warning("Unknown material in fill allowed-blocks: " + name);
             }
         }
-        this.bridgingAllowedBlocks = bridging;
+        this.fillAllowedBlocks = fillMaterials;
 
         this.debug = c.getBoolean("debug.enabled", false);
     }

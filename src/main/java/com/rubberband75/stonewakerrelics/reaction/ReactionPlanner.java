@@ -166,9 +166,9 @@ public final class ReactionPlanner {
 
     /**
      * Resolves a reaction's travel direction from {@code clickedFace} — the
-     * raytraced hit face for mining, or the placed-against face for bridging
+     * raytraced hit face for mining, or the placed-against face for filling
      * — per {@code source}. {@code BLOCK_FACE} takes the opposite of
-     * {@code clickedFace} (mining into the wall / bridging outward past the
+     * {@code clickedFace} (mining into the wall / filling outward past the
      * placed block), falling back to {@code lookX}/{@code lookZ} only when
      * that's vertical (no horizontal intent). {@code LOOK_DIRECTION} ignores
      * {@code clickedFace} entirely and always uses the look vector — the

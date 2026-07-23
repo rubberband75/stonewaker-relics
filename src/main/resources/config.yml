@@ -30,17 +30,17 @@ patterns:
 direction:
   # Where each reaction's travel direction comes from.
   #   block-face      — the direction of the clicked block face: mining continues into the wall
-  #                      you're mining, bridging continues outward past the block you placed
+  #                      you're mining, filling continues outward past the block you placed
   #                      against. Falls back to look-direction automatically if that face is
   #                      vertical (top/bottom), since a vertical face carries no horizontal intent.
   #   look-direction   — always the direction you're facing (snapped to N/S/E/W), regardless of
-  #                      which face was clicked. For bridging, this is what makes it behave like
+  #                      which face was clicked. For filling, this is what makes it behave like
   #                      vanilla stairs: clicking the side of a neighboring block still extends
   #                      the direction you're walking, instead of whichever way that block's face
   #                      happens to point.
-  # Also changeable in-game: /stonewaker config direction <mining|bridging> <block-face|look-direction>.
+  # Also changeable in-game: /stonewaker config direction <mining|fill> <block-face|look-direction>.
   mining: block-face
-  bridging: look-direction
+  fill: look-direction
 
 activation:
   # false (default): sneaking bypasses/cancels the relic, must stand normally to trigger it.
@@ -65,8 +65,8 @@ reaction:
   initial-preview-delay-ticks: 1
   # How long each wave sits in its crack-preview stage (crack overlay
   # deepening toward the next ring-breaking pass) before blocks actually
-  # start breaking/placing. Also doubles as the duration a bridge block's
-  # placed-cracked look takes to fade back to clean — see bridging above.
+  # start breaking/placing. Also doubles as the duration a fill block's
+  # placed-cracked look takes to fade back to clean — see fill above.
   # This is the main knob for how fast or slow the whole reaction feels.
   wave-delay-ticks: 5
   # How long to pause between each ring within a wave, as breaking/placing
@@ -82,13 +82,16 @@ reaction:
   max-blocks-per-tick-per-reaction: 48
   max-blocks-per-tick-global: 96
   # How many reactions the same player can have running at once (e.g. digging a
-  # two-wide staircase by starting one on each side). Each concurrent reaction
-  # reserves a relic from the offhand stack when it starts and actually consumes
-  # it the moment its first secondary block breaks or places — from then on the
-  # smaller stack is the only bookkeeping left. All of a player's reactions
-  # share their one main hand, so a tool breaking or switching to something the
-  # reaction can't use stops every one of that player's reactions at once, each
-  # wherever it individually got to. Set to 1 to only allow one reaction at a time.
+  # two-wide staircase by starting one on each side, or filling from several
+  # placements out of the same enchanted stack at once). A mining reaction
+  # reserves a relic from the offhand stack when it starts and actually
+  # consumes it the moment its first secondary block breaks — from then on the
+  # smaller stack is the only bookkeeping left; a fill reaction has no relic to
+  # reserve (it was already spent at the anvil), just the enchanted stack in
+  # hand. All of a player's reactions share their one main hand, so a tool
+  # breaking, or switching to something the reaction can't use, stops every
+  # one of that player's reactions at once, each wherever it individually got
+  # to. Set to 1 to only allow one reaction at a time.
   max-concurrent-reactions: 4
 
 preview:
@@ -97,9 +100,9 @@ preview:
   max-preview-blocks-per-viewer: 128
   play-sound: true
   # A small amethyst-purple/shimmer particle burst the instant a secondary
-  # block resolves — broken (any mining relic) or placed (Ascend/Descend
-  # bridging). Independent of `enabled` above, since it's a per-block
-  # flourish, not part of the crack-overlay system.
+  # block resolves — broken (mining) or placed (filling). Independent of
+  # `enabled` above, since it's a per-block flourish, not part of the
+  # crack-overlay system.
   reaction-particles: true
 
 ui:
@@ -118,18 +121,26 @@ tools:
   # already work.
   need-correct-tool: true
 
-bridging:
-  # Off by default. When true, Ascend and Descend also activate by placing one
-  # of the blocks below (against a wall, over a gap) while holding the relic in
-  # the offhand, instead of mining with a tool — it then keeps placing a
-  # staircase outward (up for Ascend, down for Descend, per that relic's own
-  # y-offset) using the same relic's width/depth/y-offset from
-  # `patterns.ascend`/`patterns.descend` above (`height` doesn't apply; a
-  # bridge is just the floor you walk on, not a carved cavity). Stops when the
-  # held stack runs out, you switch to something not on the list below, or the
-  # next step is already solid ground. Server-only: there's no permission for
-  # this, it's a global on/off switch.
-  enabled: false
+fill:
+  # On by default. Craft a relic, then combine it with a stack of one of the
+  # blocks below in an anvil: each click spends one relic and enchants up to
+  # that relic's own configured `depth` (see patterns: above) blocks from the
+  # material stack. Place one of the resulting enchanted blocks — against a
+  # wall, over a gap, wherever — and it keeps placing more of the same block
+  # outward from there, drawn from the rest of that same stack in hand:
+  #   - Ascend/Descend: a staircase (up for Ascend, down for Descend, per that
+  #     relic's own y-offset), using width/depth/y-offset from
+  #     `patterns.ascend`/`patterns.descend` above (`height` doesn't apply; a
+  #     staircase is just the floor you walk on, not a carved cavity).
+  #   - Tunnel/Excavate: a flood-filled tunnel/chamber using that pattern's
+  #     full width/height/depth — the same shape mining would carve, built
+  #     instead of dug.
+  # Multiple placements from the same enchanted stack can all be filling at
+  # once — see max-concurrent-reactions above. Each reaction stops when the
+  # held stack runs out, you switch away from it, or the next step is already
+  # solid ground. Server-only: there's no permission for this, it's a global
+  # on/off switch.
+  enabled: true
   allowed-blocks:
     - DIRT
     - COBBLESTONE

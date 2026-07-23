@@ -110,27 +110,26 @@ public final class BlockEligibilityService {
         return liquidBlock.getBlockData() instanceof Levelled levelled && levelled.getLevel() == 0;
     }
 
-    /** Whether {@code item} is on the allowlist of materials a bridge reaction may place. */
-    public boolean isMaterialAllowed(ItemStack item) {
+    /** Whether {@code item} is on the anvil allowlist of materials that may be Fill-enchanted. */
+    public boolean isFillMaterialAllowed(ItemStack item) {
         if (item == null || item.getType().isAir()) {
             return false;
         }
-        return settings.get().bridgingAllowedBlocks.contains(item.getType());
+        return settings.get().fillAllowedBlocks.contains(item.getType());
     }
 
     /**
-     * Whether a bridge reaction may place {@code material} at {@code pos} right
-     * now. Mirrors {@link #isEligible}'s bounds/chunk-loaded checks, but for
-     * placing into empty space rather than breaking something solid: the target
-     * must be air (not water, grass, or any other vanilla-replaceable block —
-     * v1 keeps this strict) and {@code material} must be allowlisted. A
-     * position that's already solid isn't a failure so much as a natural stop:
-     * the bridge reconnected with existing ground.
+     * Whether a fill reaction may place into {@code pos} right now. Mirrors
+     * {@link #isEligible}'s bounds/chunk-loaded checks, but for placing into
+     * empty space rather than breaking something solid: the target must be
+     * air (not water, grass, or any other vanilla-replaceable block — v1
+     * keeps this strict). Doesn't check material identity — a fill job
+     * already knows its own pattern/material pairing from the block that's
+     * placing it; see {@code FillBlockFactory#matches}. A position that's
+     * already solid isn't a failure so much as a natural stop: the fill
+     * reconnected with existing ground.
      */
-    public boolean isPlaceable(World world, BlockPosition pos, ItemStack material) {
-        if (!isMaterialAllowed(material)) {
-            return false;
-        }
+    public boolean isPlaceableLocation(World world, BlockPosition pos) {
         if (!world.isChunkLoaded(pos.x() >> 4, pos.z() >> 4)) {
             return false;
         }
