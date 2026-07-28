@@ -3,9 +3,7 @@ package com.rubberband75.stonewakerrelics.listener;
 import com.rubberband75.stonewakerrelics.config.PluginSettings;
 import com.rubberband75.stonewakerrelics.item.RelicDefinition;
 import com.rubberband75.stonewakerrelics.item.RelicFactory;
-import com.rubberband75.stonewakerrelics.item.RelicPattern;
 import com.rubberband75.stonewakerrelics.reaction.BlockEligibilityService;
-import com.rubberband75.stonewakerrelics.reaction.BlockPosition;
 import com.rubberband75.stonewakerrelics.reaction.ReactionManager;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -19,7 +17,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.util.RayTraceResult;
-import org.bukkit.util.Vector;
 
 public final class MiningListener implements Listener {
 
@@ -43,16 +40,15 @@ public final class MiningListener implements Listener {
             return;
         }
         PluginSettings s = settings.get();
-        if (s.sneakBypassesReaction && player.isSneaking()) {
+        // mustSneak flips which stance activates a reaction: true requires sneaking,
+        // false (the default) requires not sneaking — sneaking bypasses/cancels it.
+        if (player.isSneaking() != s.mustSneak) {
             return;
         }
         if (!s.isGameModeEnabled(player.getGameMode())) {
             return;
         }
         if (!s.isWorldEnabled(player.getWorld().getName())) {
-            return;
-        }
-        if (manager.hasActiveJob(player.getUniqueId())) {
             return;
         }
         if (!player.hasPermission("stonewaker.use")) {
@@ -62,16 +58,21 @@ public final class MiningListener implements Listener {
         if (relic.isEmpty()) {
             return;
         }
+        if (!manager.canStart(player, relic.get())) {
+            return;
+        }
         if (!eligibility.isToolAllowed(player.getInventory().getItemInMainHand())) {
             return;
         }
         Block block = event.getBlock();
         BlockFace hitFace = rayTraceHitFace(player, block);
-        if (hitFace == null && relic.get().pattern() == RelicPattern.BORE) {
+        if (hitFace == null) {
+            // Every remaining pattern mines horizontally from a real hit face —
+            // Descend also needs it to pick which row of its origin column the
+            // mined block occupies. No face, no reaction.
             return;
         }
-        BlockPosition fallback = hitFace == null ? snapLookDirection(player) : null;
-        manager.start(player, relic.get(), block, hitFace, fallback);
+        manager.start(player, relic.get(), block, hitFace);
     }
 
     private static BlockFace rayTraceHitFace(Player player, Block block) {
@@ -82,19 +83,5 @@ public final class MiningListener implements Listener {
             return null;
         }
         return result.getHitBlockFace();
-    }
-
-    private static BlockPosition snapLookDirection(Player player) {
-        Vector v = player.getLocation().getDirection();
-        double ax = Math.abs(v.getX());
-        double ay = Math.abs(v.getY());
-        double az = Math.abs(v.getZ());
-        if (ax >= ay && ax >= az) {
-            return new BlockPosition(v.getX() >= 0 ? 1 : -1, 0, 0);
-        }
-        if (ay >= az) {
-            return new BlockPosition(0, v.getY() >= 0 ? 1 : -1, 0);
-        }
-        return new BlockPosition(0, 0, v.getZ() >= 0 ? 1 : -1);
     }
 }

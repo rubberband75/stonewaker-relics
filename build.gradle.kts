@@ -15,7 +15,7 @@ repositories {
 }
 
 dependencies {
-    // Pinned to the target server's API build (target-server-version.txt).
+    // Pinned to the target server's API build (see .context/DEV_SETUP.md).
     compileOnly("io.papermc.paper:paper-api:26.1.2.build.66-stable")
     testImplementation("io.papermc.paper:paper-api:26.1.2.build.66-stable")
     testImplementation(platform("org.junit:junit-bom:5.13.4"))

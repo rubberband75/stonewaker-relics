@@ -2,6 +2,9 @@
 .gradle/
 build/
 
+# Eclipse-style IDE build output
+bin/
+
 # IDEs
 .idea/
 .vscode/
@@ -9,4 +12,6 @@ build/
 
 # Local test server and machine-specific files
 test-server/
-target-server-version.txt
+
+#private context files
+.context/

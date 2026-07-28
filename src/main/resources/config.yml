@@ -1,5 +1,81 @@
+relics:
+  # Each relic's own mining footprint (used only while holding the relic in
+  # your offhand and mining). Tunnel and Excavate are `length` columns
+  # stepping forward from the mined block, each column a `width` x `height`
+  # cross-section centered on the mining line. Ascend is the same, but climbs
+  # one block per column. Descend is rotated 90 degrees from Ascend: `height`
+  # rows stacking downward, each row `width` x `length` (running forward
+  # instead of straight up) — see RELICS.md for why. Every staircase relic
+  # has a fixed rise/run of exactly 1 block; there's no configurable slope.
+  # `width` must be odd (every cross-section is centered on the travel line)
+  # and is rounded up automatically if not. Also adjustable in-game with
+  # /stonewaker config relic <pattern> <width|height|length> [value].
+  ascend:
+    length: 4
+    width: 1
+    height: 3
+  descend:
+    length: 3
+    width: 1
+    height: 4
+  tunnel:
+    length: 4
+    width: 1
+    height: 2
+  excavate:
+    length: 3
+    width: 3
+    height: 2
+
+enchantments:
+  # Each Fill-enchantment's own build footprint — entirely independent of its
+  # source relic's mining shape above (see `patterns.<pattern>.enchantment()`
+  # for which relic gives which enchantment). Bridging/Filling are flat
+  # columns like Tunnel/Excavate mining, `height` defaulted to 1 since a
+  # walkway/floor isn't a carved cavity. Ascending is `height` rows stacking
+  # upward, each row `width` x `length` long — the rotated-back mirror of
+  # Descend's mining shape. Descending is `length` columns, each `height`
+  # tall — the rotated-back mirror of Ascend's mining shape. See
+  # RELICS.md for why each pairing is "rotated" relative to its source
+  # relic's own mining algorithm. Also adjustable in-game with
+  # /stonewaker config enchantment <pattern> <width|height|length> [value].
+  ascending:
+    length: 2
+    width: 1
+    height: 4
+  descending:
+    length: 4
+    width: 1
+    height: 2
+  bridging:
+    length: 4
+    width: 1
+    height: 1
+  filling:
+    length: 3
+    width: 3
+    height: 1
+
+direction:
+  # Where each reaction's travel direction comes from.
+  #   block-face      — the direction of the clicked block face: mining continues into the wall
+  #                      you're mining, building continues outward past the block you placed
+  #                      against. Falls back to look-direction automatically if that face is
+  #                      vertical (top/bottom), since a vertical face carries no horizontal intent.
+  #   look-direction   — always the direction you're facing (snapped to N/S/E/W), regardless of
+  #                      which face was clicked. For building, this is what makes it behave like
+  #                      vanilla stairs: clicking the side of a neighboring block still extends
+  #                      the direction you're walking, instead of whichever way that block's face
+  #                      happens to point.
+  # Also changeable in-game: /stonewaker config direction <mining|build> <block-face|look-direction>.
+  mining: block-face
+  build: look-direction
+
 activation:
-  sneak-bypasses-reaction: true
+  # false (default): sneaking bypasses/cancels the relic, must stand normally to trigger it.
+  # true: the opposite — sneaking is required to trigger the relic, standing normally
+  # is a plain single-block break.
+  must-sneak: false
   game-modes:
     SURVIVAL: true
     CREATIVE: true
@@ -11,34 +87,99 @@ activation:
       # example_disabled_world: false
 
 reaction:
+  # One-time pause between the origin block breaking/placing and the first
+  # wave's crack preview appearing — how long before the reaction visibly
+  # kicks off at all. Doesn't repeat; every later wave uses wave-delay-ticks
+  # instead.
   initial-preview-delay-ticks: 1
-  wave-delay-ticks: 3
-  ring-delay-ticks: 1
+  # How long each wave sits in its crack-preview stage (crack overlay
+  # deepening toward the next ring-breaking pass) before blocks actually
+  # start breaking/placing. Also doubles as the duration a build block's
+  # placed-cracked look takes to fade back to clean — see enchantments above.
+  # This is the main knob for how fast or slow the whole reaction feels.
+  wave-delay-ticks: 5
+  # How long to pause between each ring within a wave, as breaking/placing
+  # sweeps ring-by-ring across that wave's shell. Set to 0 for every ring in
+  # a wave to resolve on the same tick (no visible sweep, just the
+  # wave-delay-ticks pause between waves).
+  ring-delay-ticks: 2
   max-rings-per-wave: 8
-  max-depth: 3
-  bore-depth-multiplier: 4
-  max-blocks-per-reaction: 384
+  # A safety ceiling, not a balance lever — raise this if you grow a pattern's
+  # shape enough that its total (width x height x length) exceeds it, or its
+  # reaction will just stop early once the cap is hit.
+  max-blocks-per-reaction: 64
   max-blocks-per-tick-per-reaction: 48
   max-blocks-per-tick-global: 96
+  # How many reactions the same player can have running at once (e.g. digging a
+  # two-wide staircase by starting one on each side, or building from several
+  # placements out of the same enchanted stack at once). A mining reaction
+  # reserves a relic from the offhand stack when it starts and actually
+  # consumes it the moment its first secondary block breaks — from then on the
+  # smaller stack is the only bookkeeping left; a build reaction has no relic
+  # to reserve (it was already spent at the anvil), just the enchanted stack
+  # in hand. All of a player's reactions share their one main hand, so a tool
+  # breaking, or switching to something the reaction can't use, stops every
+  # one of that player's reactions at once, each wherever it individually got
+  # to. Set to 1 to only allow one reaction at a time.
+  max-concurrent-reactions: 4
 
 preview:
   enabled: true
   viewer-radius: 32.0
   max-preview-blocks-per-viewer: 128
   play-sound: true
+  # A small amethyst-purple/shimmer particle burst the instant a secondary
+  # block resolves — broken (mining) or placed (building). Independent of
+  # `enabled` above, since it's a per-block flourish, not part of the
+  # crack-overlay system.
+  reaction-particles: true
 
 ui:
   bossbar-enabled: true
-  actionbar-messages: true
 
 tools:
   enabled-categories:
     - PICKAXE
-  allow-tool-to-break: true
+    - SHOVEL
+    - AXE
+    - HOE
+  # A secondary block only breaks if the tool in the player's main hand at that
+  # moment could actually harvest it normally (e.g. a wooden pickaxe can't break
+  # obsidian) — checked live per block, so switching tools mid-reaction changes
+  # what can break from that point on, consistent with how drops and durability
+  # already work.
+  need-correct-tool: true
+
+build:
+  # On by default. Craft a relic, then combine it with a stack of one of the
+  # blocks below in an anvil: each click spends one relic and enchants a
+  # batch of blocks from the material stack with that relic's own Fill-
+  # enchantment (Tunnel -> Bridging, Excavate -> Filling, Ascend -> Ascending,
+  # Descend -> Descending) — the batch size is twice that enchantment's own
+  # configured footprint, see `enchantments:` above and RELICS.md. Place one
+  # of the resulting enchanted blocks — against a wall, over a gap, wherever
+  # — and it keeps placing more of the same block outward from there, drawn
+  # from the rest of that same stack in hand, filling that enchantment's own
+  # shape. Multiple placements from the same enchanted stack can all be
+  # building at once — see max-concurrent-reactions above. Each reaction
+  # stops when the held stack runs out, you switch away from it, or the next
+  # step is already solid ground. Server-only: there's no permission for
+  # this, it's a global on/off switch.
+  enabled: true
+  allowed-blocks:
+    - DIRT
+    - COBBLESTONE
+    - COBBLED_DEEPSLATE
 
 safety:
   protect-containers: true
   protect-block-entities: true
+  # A block next to (any horizontal neighbor) or directly underneath a liquid
+  # source block won't break during any pattern, so a chain reaction can't
+  # accidentally open a path for a lava lake or water source to spill into the
+  # tunnel. Only applies to source blocks, not flowing/falling liquid, since a
+  # source is what actually keeps supplying more once the neighbor opens up.
+  protect-liquid-neighbors: true
   unbounded-material-denylist:
     - BEDROCK
     - BARRIER

@@ -9,21 +9,43 @@ commands:
   stonewaker:
     description: Stonewaker Relics commands
     usage: |
-      /stonewaker give <player> <bore|fault|shatter> <attuned|unbounded> <depth> [amount]
+      /stonewaker give relic <player|@selector> <tunnel|ascend|descend|excavate> [amount]
+      /stonewaker give enchanted <player|@selector> <bridging|filling|ascending|descending> <material> [amount]
       /stonewaker cancel
       /stonewaker reload
-      /stonewaker debug <on|off>
+      /stonewaker config vertical <auto|always-up|always-down>
+      /stonewaker config relic <pattern> [width|height|length] [value]
+      /stonewaker config enchantment <pattern> [width|height|length] [value]
+      /stonewaker config debug <on|off>
+      /stonewaker config build enabled <true|false>
+      /stonewaker config particles <true|false>
+      /stonewaker config direction <mining|build> <block-face|look-direction>
 
 permissions:
   stonewaker.use:
-    description: Allows relic reactions and /stonewaker cancel
+    description: Allows relic reactions, /stonewaker cancel, and /stonewaker config vertical
     default: true
   stonewaker.command.give:
     description: Allows /stonewaker give
     default: op
+  stonewaker.command.config.relic:
+    description: Allows /stonewaker config relic
+    default: op
+  stonewaker.command.config.enchantment:
+    description: Allows /stonewaker config enchantment
+    default: op
   stonewaker.command.reload:
     description: Allows /stonewaker reload
     default: op
-  stonewaker.command.debug:
-    description: Allows /stonewaker debug
+  stonewaker.command.config.debug:
+    description: Allows /stonewaker config debug
+    default: op
+  stonewaker.command.config.build:
+    description: Allows /stonewaker config build
+    default: op
+  stonewaker.command.config.particles:
+    description: Allows /stonewaker config particles
+    default: op
+  stonewaker.command.config.direction:
+    description: Allows /stonewaker config direction
     default: op
